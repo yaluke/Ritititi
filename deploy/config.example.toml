@@ -1,0 +1,15 @@
+# Ritititi daemon configuration. Copy to ~/.config/ritititi/config.toml on the Pi.
+# The device name and the Soloist API key are not here; they live in soloist.env.
+
+[soloist]
+ws_addr = "127.0.0.1:9091"     # must match --ws in soloist.service
+
+# The speaker must already be paired and trusted with bluetoothctl.
+# Only the first [[speaker]] entry is used for now.
+[[speaker]]
+name    = "Kitchen speaker"
+address = "AA:BB:CC:DD:EE:FF"
+
+[timing]
+connect_timeout_s = 30         # give playback back if the speaker is not up by then (5-300)
+idle_disconnect_s = 600        # release the speaker after this long without playback; 0 = never

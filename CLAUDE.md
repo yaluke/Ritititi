@@ -46,12 +46,16 @@ bare cargo commands with `PATH=/opt/homebrew/opt/rustup/bin:$PATH`.
 
 - `make test` — unit tests on the Mac.
 - `make build` — cross-compile the static binary for the Pi.
-- `make deploy` — build and copy the binary to `~/.local/bin` on the Pi (`HOST=user@address` to override).
-- `src/main.rs` is currently a probe (lists BlueZ objects; with a `ws://` argument prints Soloist
-  events). The daemon replaces it in step 4.
-- On the Pi: `journalctl -f _SYSTEMD_USER_UNIT=soloist.service` — live Soloist logs
-  (`journalctl --user` finds no journal there).
+- `make deploy` — build, copy the binary to `~/.local/bin` on the Pi and restart `ritititi.service`
+  if it is running (`HOST=user@address` to override). Changes the Pi: ask first.
+- `make logs` — follow the Soloist and daemon logs from the Pi (`journalctl --user` finds no journal
+  there; the units are selected with `_SYSTEMD_USER_UNIT=`).
+- Code map: `src/controller.rs` is the pure reconciler with its tests; `soloist.rs` (WebSocket),
+  `bluez.rs` (D-Bus), `pipewire.rs` (`pw-dump`) and `main.rs` do the I/O; `config.rs` reads
+  `~/.config/ritititi/config.toml`.
 - On the Pi: `~/.local/share/ritititi/bin/soloist ctl now|status|pause|play|trace` — inspect and control Soloist.
+  `ctl activate` + `ctl play` start playback without the phone; `bluetoothctl disconnect <MAC>` simulates
+  losing the speaker (decision D22). Both make sound in the user's room: ask first.
 
 ## Upkeep
 

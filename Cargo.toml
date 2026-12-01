@@ -5,7 +5,10 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.105"
-futures-util = "0.3.34"
-tokio = { version = "1.54.1", default-features = false, features = ["rt", "macros", "time", "net", "process", "signal", "sync"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "macros", "time", "net", "process", "sync"] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
-zbus = { version = "6.6.0", default-features = false, features = ["object-manager", "proxy", "tokio"] }
+toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
+zbus = { version = "6.6.0", default-features = false, features = ["proxy", "tokio"] }

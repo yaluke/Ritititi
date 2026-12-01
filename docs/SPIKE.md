@@ -162,8 +162,8 @@ Conclusions:
   - `~/.local/share/soloist/` — Soloist's session (paired with the user's account); `~/.cache/soloist/` — cache
   - `~/soloist-spike.log`, `~/ws-trace.log` — leftovers from the spike, safe to delete
 - Soloist logs: `journalctl _SYSTEMD_USER_UNIT=soloist.service` (works as the normal user).
-- No update timer yet; no daemon yet. To play now: `bluetoothctl connect <speaker-address>`, then pick
-  "Ritititi" in Spotify.
+- No update timer yet. The daemon was added in step 4 (see "Daemon on the Pi" below), so picking
+  "Ritititi" in Spotify is enough; the speaker no longer needs connecting by hand.
 
 ## Provisioning steps that worked (source for `deploy/install.sh`)
 
@@ -196,7 +196,38 @@ Speaker pairing (speaker freshly powered on, white LED), in an interactive `blue
 
 First use: pick "Ritititi" in the Spotify app on the same Wi-Fi; this pairs Soloist with the account once.
 
+## Daemon on the Pi (2026-12-01, step 4)
+
+Driven over SSH with `soloist ctl` and `bluetoothctl`; nobody touched the phone or the speaker (HA100
+powered on throughout). Times are from the journal of `ritititi.service` and `soloist.service`.
+
+- **Activate with the speaker disconnected** (`ctl activate`, `ctl play`): `pause` sent 3 ms after
+  `buffering` was reported, Soloist paused 100 ms later; `Connect()` returned after 3.9 s, sink present
+  0.5 s after that, `play` sent 1.9 s later. 6.4 s from pause to playing; stream linked to `TP-Link_Music`.
+- **Daemon restarted while playing:** no pause, no reconnect; music not interrupted (per the logs).
+- **Link dropped mid-track** (`bluetoothctl disconnect`): paused, reconnected and resumed in 6 s.
+  The loss was noticed about 3 s after the command was issued (the disconnect itself takes 2–3 s).
+- **Idle release** (tested with `idle_disconnect_s = 20`, since restored to 600): speaker released after
+  20 s paused; `ctl play` afterwards → pause, reconnect, resume in 6.8 s.
+- **Connect window expiry** (daemon run by hand with an unknown address): `Connect()` retried every 2 s,
+  after 30 s `deactivate`; Soloist logged "no longer active device" and stayed paused.
+- **Recovery:** `systemctl --user kill -s KILL soloist.service` → daemon logs the lost connection and is
+  reconnected 6 s later (Soloist restores its session, logged in, not active).
+  `kill -s KILL ritititi.service` → restarted by systemd after 3 s.
+- Daemon RSS 2.7 MB.
+- **Volume:** on `play` Soloist logged "volume changed to 100%", the level the user set from the phone
+  during the spike. The 40 % WirePlumber default only applies to the very first play; Soloist then
+  remembers the user's level. Sink volume was 0.76 at the time.
+- WirePlumber also lists the Pi's V4L2 video devices (`bcm2835-isp`, codec). Harmless; could be switched
+  off in the drop-in to save a little RAM (not tried).
+
+Files added on the Pi: `~/.config/ritititi/config.toml` (HA100, 30 s / 600 s),
+`~/.config/systemd/user/ritititi.service` (enabled), `~/.local/bin/ritititi` (the daemon, replaces the probe).
+
 ## Not done yet
+
+- With the daemon: speaker really powered off (mid-track, and before activation), transfer to the phone
+  and back, listening for clipped audio at resume, reboot with `ritititi.service` enabled.
 
 - 30–60 minute soak under Wi-Fi load (open question 5).
 - Activation with the speaker disconnected from the start (expected to behave like the mid-playback loss).

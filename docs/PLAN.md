@@ -8,15 +8,19 @@ Tick a step when it is complete and note the date. The first unticked step is th
 - [x] Step 2 — Mac toolchain (2026-12-01; `make build` produces a 4 MB static aarch64 binary, not yet run on the Pi)
 - [x] Step 3 — Manual spike on the Pi (2026-12-01; results in `docs/SPIKE.md`, decisions D15–D19).
       Not yet done: 30–60 minute soak under Wi-Fi load.
-- [ ] Step 4 — Rust daemon
-- [ ] Step 5 — Units, updater, provisioning
+- [x] Step 4 — Rust daemon (2026-12-01; deployed and running as `ritititi.service`; results in
+      `docs/SPIKE.md` "Daemon on the Pi", decisions D20–D22).
+      Not yet done, needs the user's hands: speaker really switched off (mid-track and before activation),
+      transfer to the phone and back, listening for a clean resume, reboot with the daemon enabled.
+- [ ] Step 5 — Units, updater, provisioning (`ritititi.service` and `config.example.toml` already exist;
+      left: update script and timer, `install.sh`, README setup guide)
 
-Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`) and `soloist.service` are set up
-and survive a reboot. Until the daemon exists, the speaker must be connected by hand:
-`bluetoothctl connect <speaker-address>` on the Pi.
+Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`), `soloist.service` and
+`ritititi.service` are set up and enabled. Picking "Ritititi" in Spotify is all that is needed to play.
 
-Plan text below predates the spike. Where it disagrees with `DECISIONS.md` D15–D19, the decisions win:
-gating is required, routing is the plain default sink, and the Pi is addressed by IP, not `ritititi.local`.
+Plan text below predates the spike and the daemon. Where it disagrees with `DECISIONS.md` D15–D22, the
+decisions win: gating is required, routing is the plain default sink, the Pi is addressed by IP, there is
+one connect window (no shorter one for rule 3), and logging is plain stderr (no `tracing`).
 
 ## Context
 

@@ -1,0 +1,16 @@
+# systemd user unit: the Ritititi daemon (connects the Bluetooth speaker when Soloist plays).
+# Installed to ~/.config/systemd/user/ritititi.service
+[Unit]
+Description=Ritititi speaker daemon
+After=pipewire.service wireplumber.service soloist.service
+# Deliberately no Requires/BindsTo on soloist.service: each restarts without the other, and the
+# daemon reconnects to Soloist's WebSocket by itself.
+
+[Service]
+# Reads ~/.config/ritititi/config.toml. Needs pw-dump (package pipewire-bin) on PATH.
+ExecStart=%h/.local/bin/ritititi
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

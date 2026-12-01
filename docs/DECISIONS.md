@@ -163,3 +163,44 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
 - **Choice:** use `ritititi@192.168.1.122` for SSH and in the `Makefile`; the user should reserve that
   address in the router. Not pursued: stopping avahi (would not bring the name back) or working around
   Soloist's mDNS responder.
+
+## 2026-12-01 — writing the daemon (step 4; on-device results in `SPIKE.md`)
+
+### D20. Daemon shape: three tasks, polled speaker state, plain logging
+
+- **Choice:** one thread (tokio current-thread). A WebSocket task, a speaker poller and a 1 s tick feed
+  events to the pure reconciler in `controller.rs`; `main.rs` carries out the actions.
+- **Speaker state is polled once per second**, not subscribed to: `Device1.Connected` is read over D-Bus
+  with the proxy's property cache off, and `pw-dump` runs only while the link is up (every tick until the
+  sink shows, every 5 s afterwards). A failed `pw-dump` keeps the previous answer.
+  **Rejected:** `PropertiesChanged` subscription and `pw-dump -m`. Why: polling has no state to go stale
+  when bluetoothd or PipeWire restart, and costs little (daemon RSS 2.7 MB). Price: a lost link is noticed
+  up to 1 s late.
+- **The device path is fixed** to `/org/bluez/hci0/dev_<MAC>`; no ObjectManager lookup. The Pi has one adapter.
+- **Logging is `eprintln!` to the journal**, not `tracing`. A state line is printed whenever the summary
+  changes, plus one line per command sent. Two fewer crates; revisit if log levels are ever needed.
+- Crates added: `serde`, `serde_json`, `toml` (1.x, features `parse` + `serde`). All pure Rust.
+
+### D21. Reconciler details beyond the five plan rules
+
+- **One connect window** (`connect_timeout_s`) for first connect and for reconnect after a mid-track loss.
+  Supersedes "a shorter window" in plan rule 3: switching a speaker off and on takes longer than a short
+  window, and playback is already paused, so nothing is lost by waiting.
+- **Resume waits 1 s after the sink appears** (`SETTLE_MS`), so WirePlumber has moved the stream off the
+  dummy sink. Observed: `play` goes out about 2 s after the sink shows; no measurement yet of whether a
+  shorter delay clips audio.
+- **`pause` is re-sent** if Soloist still reports playing 2 s later; a `play` pressed by the user during
+  the connect window is paused again at once.
+- **After the window expires** the daemon sends `deactivate` (and `Disconnect()` if a link or a pending
+  `Connect()` exists) and ignores that playback until it stops, so it cannot loop. The next `playing`
+  while active starts a fresh window.
+- **Nothing is decided until the first speaker poll**, so restarting the daemon never pauses music.
+- `Connect()` is called only while the link is down; "connected but no sink yet" just waits for the window.
+- **Known limit:** if the user presses pause during the connect window, the daemon cannot tell it from
+  its own pause and resumes when the speaker is ready. Accepted for the MVP.
+- **Known limit:** the daemon does not remember that it paused across its own restart; the user presses play.
+
+### D22. `soloist ctl activate` is the test hook
+
+- `soloist ctl activate` then `ctl play` on the Pi makes Ritititi the active device with no phone, and
+  `bluetoothctl disconnect <MAC>` simulates losing the speaker. This is how the daemon was tested over SSH.

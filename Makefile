@@ -7,7 +7,7 @@ BIN    := target/$(TARGET)/release/ritititi
 HOST   ?= ritititi@192.168.1.122
 SSH    := ssh -o ConnectTimeout=8
 
-.PHONY: build test deploy
+.PHONY: build test deploy logs
 
 build:            ## cross-compile the static binary for the Pi
 	$(CARGO) build --release --target $(TARGET)
@@ -15,6 +15,13 @@ build:            ## cross-compile the static binary for the Pi
 test:             ## unit tests on the Mac
 	$(CARGO) test
 
-deploy: build     ## copy the binary to the Pi (asks nothing, changes ~/.local/bin on the Pi)
+# Copy next to the old binary, then rename: a running executable cannot be overwritten in place.
+# try-restart leaves a stopped daemon stopped; it fails if ritititi.service is not installed at all.
+deploy: build     ## copy the binary to ~/.local/bin on the Pi and restart the daemon if it runs
 	$(SSH) $(HOST) 'mkdir -p ~/.local/bin'
-	scp -o ConnectTimeout=8 $(BIN) $(HOST):.local/bin/ritititi
+	scp -o ConnectTimeout=8 $(BIN) $(HOST):.local/bin/ritititi.new
+	$(SSH) $(HOST) 'mv ~/.local/bin/ritititi.new ~/.local/bin/ritititi && \
+		{ systemctl --user try-restart ritititi.service || echo "binary copied; ritititi.service is not installed"; }'
+
+logs:             ## follow the Soloist and daemon logs on the Pi
+	$(SSH) $(HOST) 'journalctl -f -n 50 _SYSTEMD_USER_UNIT=soloist.service + _SYSTEMD_USER_UNIT=ritititi.service'

@@ -8,8 +8,8 @@ Bluetooth speaker, so the phone only acts as a remote control.
 - Audio: PipeWire, WirePlumber and BlueZ on Raspberry Pi OS Lite (64-bit, Debian Trixie).
 - Glue: a small Rust daemon that connects the speaker when Ritititi is playing and releases it when idle.
 
-Status: the Pi is set up and plays Spotify to the speaker when the speaker is connected by hand.
-The daemon that connects it automatically is not written yet. See [`docs/PLAN.md`](docs/PLAN.md).
+Status: the Pi plays Spotify to the speaker, and the daemon connects and releases the speaker by itself.
+Still to come: the Soloist update timer and an install script. See [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Documentation
 

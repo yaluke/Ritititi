@@ -73,6 +73,9 @@ soloist -n NAME -k KEY [options]
   using the data directory, startup failure); `10` build expired.
 - While running, the data directory holds `soloist.pid`, `ws.addr`, `ws.port`.
 - One process per data directory.
+- **Observed 2026-12-01:** `soloist ctl activate` takes the active-device role with no phone involved, and
+  `ctl play` then resumes the account's last context. After the `deactivate` command Soloist logs
+  "no longer active device", stays `paused`, and `ctl status` shows `active device: no`.
 - `soloist ctl` is a shell client for the WebSocket: `status`, `now [--json]`, `queue`, `trace`, `play [uri]`,
   `pause`, `next`, `prev`, `seek MS`, `volume 0-100`, `shuffle`, `repeat`, `activate`, `deactivate`.
   Exit codes: `0` ok, `1` bad arguments, `2` connection failed, `3` server error.
@@ -100,11 +103,31 @@ Events:
 - `is_active` = "whether Spotify Soloist is the active Spotify Connect device".
 - Metadata includes cover image URLs in several sizes and up to 80 upcoming queue tracks.
 
-Commands (sent as `"type":"command"`; exact envelope: see the WebSocket reference page before coding):
-`get_auth_state`, `get_state`, `get_queue`, `play` (optional `uri`), `pause`, `skip_next`, `skip_prev`,
-`seek`, `set_volume`, `set_shuffle`, `set_repeat_context`, `set_repeat_track`, `add_to_queue`,
+Commands: `get_auth_state`, `get_state`, `get_queue`, `play` (optional `uri`), `pause`, `skip_next`,
+`skip_prev`, `seek`, `set_volume`, `set_shuffle`, `set_repeat_context`, `set_repeat_track`, `add_to_queue`,
 `activate`, `deactivate`.
 
+Command envelope, read from the WebSocket reference page on 2026-12-01 [V]
+(https://developer.spotify.com/documentation/soloist/reference/websocket-api):
+
+```json
+{ "type": "command", "command": "pause" }
+{ "type": "command", "command": "play", "uri": "spotify:playlist:…" }
+{ "type": "command", "command": "set_volume", "volume": 50 }
+{ "type": "command_result", "command": "pause" }
+{ "type": "error", "message": "command requires authentication" }
+```
+
+- `type` and `command` are required; arguments sit at the top level (no `args` wrapper):
+  `seek` `position_ms`, `set_volume` `volume`, `set_shuffle`/`set_repeat_*` `enabled`, `add_to_queue` `uri`,
+  `get_queue` optional `limit`. `pause`, `activate`, `deactivate` take none.
+- **There is no request id.** `command_result` can only be matched by command name, `error` not at all.
+  Query commands (`get_*`) answer with their event and send no `command_result`.
+- Errors go only to the client that sent the command; the connection stays open.
+- All commands except `get_auth_state` need a logged-in session.
+- No subscription step: events are broadcast to every connected client. `queue_changed` broadcasts are
+  capped at 10 entries per list.
+- Ping/pong, keepalive, rate limits and close behaviour are not documented.
 - `command_result` means accepted and dispatched, not that state has changed.
 - `activate` / `deactivate` take or give up active-device status.
 - There is no "audio output ready" event.
@@ -221,6 +244,11 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
   - **v6 API change:** proxy builder methods `.destination(…)` and `.path(…)` return `Self`, not
     `Result`; only `.build().await` is fallible. Do not put `?` after them.
   - `linker = "rust-lld"` works; zig is not needed. Release binary is about 4 MB, statically linked.
+- Step 4 (2026-12-01) [V]: `toml` 1.2.3 with `default-features = false, features = ["parse", "serde"]`
+  provides `toml::from_str`. zbus 6.6 `#[proxy(interface = …, default_service = …)]` on a trait generates
+  `Device1Proxy`; `proxy::CacheProperties::No` on the builder makes property getters real D-Bus reads.
+  `zbus::Error`'s `Display` and `source()` carry the same text, so anyhow's `{:#}` prints it twice.
+  The `object-manager` feature is no longer used. Release binary 4.5 MB.
 - `bluer` depends on libdbus through the `dbus` crate [I]; avoided.
 - `aarch64-unknown-linux-musl` gives a static binary. With pure-Rust crates,
   `[target.aarch64-unknown-linux-musl] linker = "rust-lld"` in `.cargo/config.toml` should suffice [I];
