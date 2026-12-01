@@ -1,0 +1,274 @@
+# Ritititi — Spotify Connect → Bluetooth speaker bridge (MVP)
+
+## Status
+
+Tick a step when it is complete and note the date. The first unticked step is the next thing to do.
+
+- [x] Step 1 — Project bootstrap (2026-12-01)
+- [ ] Step 2 — Mac toolchain
+- [ ] Step 3 — Manual spike on the Pi (results in `docs/SPIKE.md`)
+- [ ] Step 4 — Rust daemon
+- [ ] Step 5 — Units, updater, provisioning
+
+Blocked on the user for step 3: flash the SD card, generate the Soloist API key, have the speaker at hand.
+
+## Context
+
+Goal: a Raspberry Pi Zero 2 W shows up in the Spotify app as the device **"Ritititi"** and plays to a
+pre-configured Bluetooth speaker, so the phone is only a remote control and its battery is spared.
+
+The original idea was Zephyr RTOS. Research on 2026-12-01 ruled that out:
+
+- Zephyr's Pi Zero 2 W port (added 2026, "not actively maintained") is single-core and has no Wi-Fi,
+  Bluetooth, USB or audio support.
+- Spotify now refuses audio keys to open-source Connect clients (librespot, go-librespot, cspot); the
+  only embedded-capable one (cspot) has been unmaintained since July 2024.
+- The supported route is **Spotify Soloist** (official headless Connect client, released 2026-08-13):
+  a closed-source binary for Linux/macOS/Windows, tested mainly on a Pi 3 Model A+ (same SoC family and
+  512 MB RAM as the Zero 2 W). It outputs via PipeWire and has a local WebSocket API.
+
+Decisions agreed with the user:
+
+| Topic | Decision |
+|---|---|
+| Platform | Raspberry Pi OS Lite 64-bit (Debian 13 "Trixie") on the Pi Zero 2 W |
+| Spotify client | Spotify Soloist, one instance, device name "Ritititi" |
+| Speaker | One pre-configured speaker from a config file; a picker on a display comes later |
+| Glue daemon | Rust, single static binary, cross-compiled on the Mac |
+| Pi state | Not set up yet — the plan includes flashing |
+| Project folder | Self-contained: a fresh Claude instance must be able to continue from the repo alone |
+
+Prerequisite: a Spotify **Premium** account to generate the Soloist API key.
+
+Not in this MVP: display, speaker picker, visualisations, video, pairing from our own CLI, optional
+Zephyr companion MCU for LEDs/buttons.
+
+## Architecture
+
+```
+Phone (Spotify app) ──Spotify Connect over Wi-Fi──► soloist.service   (systemd user unit)
+                                                      │  audio ─► PipeWire ─► WirePlumber/BlueZ A2DP ─► BT speaker
+                                                      │  WebSocket ws://127.0.0.1:9091 (events + commands)
+                                                   ritititi.service  (our Rust daemon, systemd user unit)
+                                                      │  D-Bus system bus ─► bluetoothd  (Device1 connect/disconnect)
+                                                      │  `pw-dump`        ─► is the speaker's sink present?
+                                                   ~/.config/ritititi/config.toml
+```
+
+- **Soloist** does everything Spotify: discovery, account pairing, streaming, decoding. It runs as its
+  own unit, so systemd handles restart and the daemon can be redeployed without stopping music.
+- **PipeWire + WirePlumber + BlueZ** carry audio over A2DP. They run as user services of the login user
+  with lingering enabled (no desktop session).
+- **ritititi** (ours) connects the speaker exactly when Ritititi is the active, playing Spotify device,
+  and releases it when idle.
+
+## Daemon behaviour (level-triggered reconciler)
+
+Inputs: Soloist `auth_state`, `device_changed{is_active}`, `playback_state` / `playback_changed{status}`
+(the initial snapshot is treated like any event); BlueZ `Device1.Connected`; sink presence from `pw-dump`
+(node with `api.bluez5.address` = speaker MAC and `media.class` = `Audio/Sink`).
+
+Rules, re-evaluated on every input:
+
+1. `is_active` and status is `playing`/`buffering` and no speaker sink → `Device1.Connect()`, retrying
+   until `connect_timeout_s`, polling `pw-dump` until the sink exists.
+2. Connect window expires → send `pause`, then `deactivate`; log why.
+3. Speaker drops while wanted → same as rule 1 with a shorter window, then rule 2.
+4. Speaker connected but not (active and playing) for `idle_disconnect_s` → `Device1.Disconnect()`.
+5. Every rule is gated on `is_active`: `playing` with `is_active: false` means the account is playing elsewhere.
+
+The reconciler is a pure function `(state, event) → (state, actions)`, unit-tested on the Mac.
+Pausing before connect and resuming after is added only if the Pi spike shows audio is lost without it.
+
+## Files to create
+
+Project memory for Claude and humans (step 1):
+
+```
+CLAUDE.md                 project brief loaded every session (outline below)
+.claude/settings.json     shared permissions: cargo/make allowed, secret files unreadable; SSH stays on ask
+docs/PLAN.md              this plan plus a Status checklist kept current
+docs/DECISIONS.md         dated decision log: choice, rejected alternatives, evidence, open questions
+docs/REFERENCE.md         verified external facts with sources and dates (see below)
+docs/SPIKE.md             Pi spike results (created during step 3)
+README.md                 short human intro; grows into the setup guide
+.gitignore                target/, *.env, *.key
+```
+
+Code and deployment (steps 2–5):
+
+```
+Cargo.toml, .cargo/config.toml     target aarch64-unknown-linux-musl, linker rust-lld
+src/main.rs                        entry point, config path argument, logging
+src/config.rs                      TOML → Config, defaults, validation
+src/controller.rs                  reconciler + unit tests
+src/soloist.rs                     WebSocket client (reconnects) + serde types for events/commands
+src/bluez.rs                       zbus proxy for org.bluez.Device1 (Connect, Disconnect, Connected)
+src/pipewire.rs                    `pw-dump` JSON → "is the sink for this MAC present"
+deploy/wireplumber/50-ritititi.conf
+deploy/systemd/soloist.service, ritititi.service, soloist-update.service, soloist-update.timer
+deploy/soloist-update.sh           curl + tar from Spotify's CDN, sanity check, swap, try-restart
+deploy/install.sh                  idempotent provisioning, written after the spike from what worked
+deploy/config.example.toml, deploy/soloist.env.example
+Makefile                           build | deploy HOST=… | logs
+```
+
+Crates (all pure Rust): `tokio` (current-thread), `zbus` (current 6.x, `tokio` + `proxy` features, no
+defaults), `tokio-tungstenite` (plain `ws://`), `futures-util`, `serde`, `serde_json`, `toml`, `tracing`,
+`tracing-subscriber`, `anyhow`.
+
+Config, `~/.config/ritititi/config.toml`:
+
+```toml
+[soloist]
+ws_addr = "127.0.0.1:9091"
+
+[[speaker]]                # MVP uses the first entry; the list is ready for a picker later
+name    = "Kitchen JBL"
+address = "AA:BB:CC:DD:EE:FF"
+
+[timing]
+connect_timeout_s = 30
+idle_disconnect_s = 600    # 0 = stay connected
+```
+
+Device name and API key live in `~/.config/ritititi/soloist.env` (mode 0600, never committed), read by
+`soloist.service`.
+
+WirePlumber drop-in (`~/.config/wireplumber/wireplumber.conf.d/50-ritititi.conf`):
+
+```
+wireplumber.profiles = {
+  main = {
+    monitor.bluez.seat-monitoring = disabled   # required: no logind seat on a headless Pi
+    monitor.alsa = disabled                    # Bluetooth is the only sink, so it is the default
+    monitor.bluez-midi = disabled
+  }
+}
+monitor.bluez.properties = {
+  bluez5.roles  = [ a2dp_source ]              # Pi sends audio; phones cannot use the Pi as a speaker
+  bluez5.codecs = [ sbc ]                      # least airtime on the shared 2.4 GHz radio
+}
+wireplumber.settings = {
+  node.stream.default-playback-volume = 0.064  # ~40 %; Soloist otherwise can start at 100 %
+}
+```
+
+## Implementation steps
+
+### Step 1 — Project bootstrap (first, before any hardware or code work)
+
+Makes the folder self-contained. Everything learned in the planning session goes into the repo; nothing
+needed later stays only in chat history or in Claude's per-machine memory.
+
+- `git init`; add the files from the first list above; initial commit.
+- **`CLAUDE.md`** (short, since it loads every session):
+  - What Ritititi is, in two sentences, and the architecture diagram.
+  - "Read first": `docs/PLAN.md` (status + next step), `docs/DECISIONS.md`, `docs/REFERENCE.md`.
+  - Hard rules: Soloist post-dates model training — use `docs/REFERENCE.md` or the official docs, never
+    memory; no Zephyr and no librespot without new evidence; never commit or print the API key; never add
+    the Soloist binary to the repo; pure-Rust dependencies only.
+  - Hardware rules: the Pi is reached with `ssh ritititi.local`; ask before changing it; list of actions
+    that need the user's hands (flashing, API key, speaker pairing mode, picking the device in the app).
+  - Commands (`make build`, `make deploy`, `cargo test`, log viewing) — filled in as they come to exist.
+  - Upkeep: tick the Status checklist in `docs/PLAN.md` when a step completes; add a dated entry to
+    `docs/DECISIONS.md` when a decision is made or changed; record spike results in `docs/SPIKE.md`.
+- **`docs/PLAN.md`**: this plan, with a Status checklist of the steps at the top.
+- **`docs/DECISIONS.md`**: one dated entry per decision with the alternatives rejected and why —
+  Linux over Zephyr; Soloist over librespot/go-librespot/cspot; single "Ritititi" device with one
+  pre-configured speaker; Rust over Python/Go/C++; Soloist as its own systemd unit; zbus over `bluer`;
+  sink presence via `pw-dump` over `MediaTransport1`; level-triggered reconciler; pairing with
+  `bluetoothctl`; static musl build; update timer; secrets handling. Ends with the open questions the Pi
+  spike must settle (routing variant, pause/play gating, avahi, volume, radio coexistence).
+- **`docs/REFERENCE.md`**: facts verified on 2026-12-01, each marked verified / third-party report /
+  inference, with source links:
+  - Soloist: CLI options, data and cache directories, exit codes, WebSocket events and commands with
+    JSON shapes, download URLs, 90-day expiry, pairing flow, known issues (#1, #5, #8, #15, #16, #23, #24, #31).
+  - Platform: Trixie package set and versions, WirePlumber headless requirement, `bluez5.roles` semantics,
+    sink node naming, default-sink and no-sink behaviour, Zero 2 W coexistence parameters.
+  - Build: zbus versions and features, musl + rust-lld, zigbuild fallback.
+  - Development Mac as found: Apple Silicon, Homebrew and Raspberry Pi Imager present, no Rust toolchain.
+- **`.claude/settings.json`**: allow `cargo build/check/test/clippy/fmt` and `make build`; deny reading
+  `*.env` and `*.key`. SSH to the Pi is left to prompt each time.
+
+### Step 2 — Mac toolchain (can overlap with flashing the SD card)
+
+- `brew install rustup`, `rustup default stable`, `rustup target add aarch64-unknown-linux-musl`.
+- Cross-compile a hello-world using tokio + zbus + tungstenite with `rust-lld`.
+  Fallback if linking fails: `brew install zig` + `cargo-zigbuild`.
+
+### Step 3 — Manual spike on the Pi (no daemon code)
+
+Needs your hands:
+
+1. Raspberry Pi Imager (already on the Mac): **Raspberry Pi OS Lite (64-bit)**; set hostname `ritititi`,
+   username, Wi-Fi, SSH public key.
+2. Spotify for Developers dashboard → "Spotify Soloist API Key" → generate.
+3. Speaker into pairing mode when asked; pick "Ritititi" in the Spotify app.
+
+Over SSH (I can run these from the Mac once `ssh ritititi.local` works):
+
+4. `apt install pipewire wireplumber libspa-0.2-bluetooth libatomic1`; add the user to group `pipewire`;
+   `loginctl enable-linger`; install the drop-in; disable `filter-chain.service`; Wi-Fi power save off
+   via `nmcli`; reboot. Run the hello-world from step 2 and list BlueZ objects.
+5. `bluetoothctl`: scan, pair, **trust**, connect. Confirm `bluetoothctl show` lists "Audio Source",
+   the sink appears in `wpctl status`, and `pw-play` produces sound.
+6. Install Soloist:
+   `curl --fail --location -o soloist.tar.gz https://soloist-builds.spotifycdn.com/soloist_release_arm64.tar.gz`,
+   run with `--ws 127.0.0.1:9091 -v`, watch `soloist ctl trace`. If "Ritititi" does not appear in Spotify,
+   retest with `avahi-daemon` stopped (reported UDP 5353 conflict).
+7. Experiments that settle the open design points — results go into `docs/SPIKE.md`:
+   - Speaker connected first (baseline; first-play volume).
+   - No sink at activation, then connect; repeat with `PIPEWIRE_PROPS={ node.linger = true }`.
+   - Speaker switched off mid-track, then on again.
+   - Pause two minutes, then play.
+   - RAM per process; 30-minute soak with a parallel Wi-Fi download.
+
+Outcome, recorded in `docs/DECISIONS.md`: routing variant (plain default sink → `node.linger` → static
+loopback sink), whether pause/play gating is needed, volume approach, whether avahi can stay.
+
+### Step 4 — Rust daemon
+
+- `soloist.rs` (connect, reconnect, log events) → `bluez.rs` → `pipewire.rs` → `controller.rs` with tests
+  → `main.rs`, `config.rs`.
+- `make deploy HOST=ritititi.local` (build, `scp`, restart the user unit).
+
+### Step 5 — Units, updater, provisioning
+
+- `soloist.service`: `EnvironmentFile`, wait for time sync in `ExecStartPre`, `Restart=on-failure`,
+  `RestartPreventExitStatus=10`. Soloist binary in a user-writable directory.
+- `soloist-update.timer`: weekly, `Persistent=true`, plus a run at boot (builds expire after 90 days).
+- `install.sh` transcribed from the step 3 commands; `README.md` becomes the setup guide.
+
+## Risks and fallbacks
+
+| Risk | Handling |
+|---|---|
+| Wi-Fi and Bluetooth share one 2.4 GHz radio; A2DP stutter is a known Zero 2 W issue | Trixie firmware already carries coexistence parameters. Measure in step 3; then SBC only, Wi-Fi power save off, 20 MHz channel; last resort a USB Bluetooth dongle with `dtoverlay=disable-bt` |
+| A new stream with no sink gets a "no target node" error; Soloist's reaction is undocumented | Step 3 experiment picks the simplest routing variant that works |
+| Soloist may not be discoverable while `avahi-daemon` holds UDP 5353 | Test in step 3. If avahi must go, `ritititi.local` stops resolving — reserve a DHCP address |
+| Soloist builds expire after 90 days; no checksums published | Update timer; HTTPS from Spotify's CDN is the only trust anchor; old binary kept for rollback |
+| API key is only accepted on Soloist's command line (visible in `ps`) | Single-user appliance; key in a 0600 file outside git |
+| Soloist must not be redistributed | The repo never contains the binary; the Pi downloads it |
+
+## Verification
+
+Step 1 (bootstrap): open a fresh Claude session in the folder and ask "what is this project, what was
+decided and what is the next step?" — it must answer correctly from the repo alone.
+
+On the Mac: `cargo test` (config parsing, WebSocket message shapes, every reconciler rule above);
+the cross-compiled binary starts on the Pi.
+
+On the Pi (`journalctl --user -u ritititi -u soloist -f`):
+
+1. Cold boot, nobody logged in → "Ritititi" appears in Spotify within about a minute.
+2. Speaker on → pick Ritititi → audio within about 10 s, at the safe volume, never 100 %.
+3. Speaker off → pick Ritititi → daemon gives up after `connect_timeout_s`, pauses, deactivates.
+4. Speaker switched off mid-track → pause; back on within the window → resumes.
+5. Idle disconnect while still the active device → press play → reconnects and plays.
+6. Transfer playback to the phone → speaker released after `idle_disconnect_s`.
+7. A phone cannot discover or use the Pi as an audio device.
+8. `systemctl --user kill soloist`, and killing `ritititi`, each recover on their own.
+9. Stub binary exiting 10 → updater restores service.
+10. 60-minute session under Wi-Fi load without audible dropouts.
+11. Fresh SD image + `install.sh` reproduces items 1 and 2.

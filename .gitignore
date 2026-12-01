@@ -1,0 +1,16 @@
+# Rust
+/target/
+
+# Secrets — never commit
+*.env
+!*.env.example
+*.key
+
+# Soloist binaries must not be redistributed
+soloist
+soloist.tar.gz
+soloist_release_*
+
+# Local
+.DS_Store
+.claude/settings.local.json
