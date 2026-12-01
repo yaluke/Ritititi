@@ -1,7 +1,7 @@
 # Reference
 
-External facts gathered on 2026-12-01. Nothing here has been run on the Pi yet; `SPIKE.md` will hold
-what is observed on the device.
+External facts gathered on 2026-12-01 before touching the hardware. `SPIKE.md` holds what was observed
+on the device; **where the two disagree, `SPIKE.md` wins.** Known corrections are marked "Observed" below.
 
 Tags: **[V]** verified against official docs, source code or package contents. **[3P]** reported by third
 parties in issue trackers. **[I]** inference, untested.
@@ -112,6 +112,8 @@ Commands (sent as `"type":"command"`; exact envelope: see the WebSocket referenc
 ### Known issues
 
 - **#1** [3P] Soloist fails silently when UDP 5353 is taken; `avahi-daemon` is preinstalled on Lite.
+  **Observed:** not on our Pi. Discovery works with avahi running; instead `ritititi.local` stops
+  resolving while Soloist runs (use the IP address).
 - **#5** [3P] Silent mid-track stalls.
 - **#8** [3P] `--cache-size` not respected; watch SD card usage.
 - **#15** [3P] PulseAudio backend: next track silent. Use the native PipeWire backend.
@@ -148,14 +150,14 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
   only for a user on an active logind seat; an SSH-only or lingering user never qualifies.
   Symptom without it [I]: `Connect()` fails with `br-connection-profile-unavailable`.
 - The `bluetooth` group is not needed on Trixie; Debian's BlueZ D-Bus policy lets any user talk to
-  `org.bluez`. Confirm with `bluetoothctl show` as the normal user.
+  `org.bluez`. Confirmed on the Pi.
 - Realtime priority: add the user to group `pipewire` (`/etc/security/limits.d/25-pw-rlimits.conf`), reboot.
 - `XDG_RUNTIME_DIR` is set in SSH sessions and for the lingering user manager, not under `sudo -u` [I].
 - User units cannot order against `bluetooth.service` or time sync [I]: the daemon must tolerate
   `org.bluez` being absent at start, and `soloist.service` should wait for
   `/run/systemd/timesync/synchronized`.
 - The setting name on 0.5.8 is `node.stream.default-playback-volume` (newer docs say `stream.*`).
-  The `wireplumber.settings` section name is from memory [I]; confirm with `wpctl settings`.
+  The `wireplumber.settings` section name is confirmed: first play came up at 40 % on the Pi.
   The value is linear: 0.064 ≈ 40 % on the cubic volume scale.
 
 ### `bluez5.roles` [V]
@@ -173,7 +175,10 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
   `api.bluez5.address` + `media.class = Audio/Sink` rather than by name. `priority.session` is 1010.
 - Default sink = configured default if any, otherwise highest session priority. As the only sink, the
   speaker becomes the default automatically.
-- There is no dummy sink. With no sink:
+- **Observed, contradicts the source reading below:** with no real sink, WirePlumber on the Pi provides
+  "Dummy Output" (`auto_null`). Streams link to it and keep playing; it vanishes when the speaker sink
+  appears and the stream moves over automatically. The "no target node" case below did not occur.
+- From source reading: there is no dummy sink. With no sink:
   - a stream that was linked and loses its sink waits and is relinked when a sink returns;
   - a never-linked stream gets error -2 "no target node available"; `node.linger = true` suppresses it.
 - `pw_stream` hands that error to the application as a state change without tearing the stream down,

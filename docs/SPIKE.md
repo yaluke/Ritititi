@@ -113,3 +113,91 @@ Conclusions:
 
 - RSS: soloist 55 MB, wireplumber 16 MB, pipewire 11 MB, bluetoothd 7 MB.
 - `free -m`: 415 total, 227 used, 187 available. Load average 0.31.
+
+### `ritititi.local` stops resolving while Soloist runs
+
+- Symptom: an SSH command to `ritititi.local` hung; the Pi was up and reachable at `192.168.1.122`.
+- Test from the Mac with `dns-sd -G v4 ritititi.local`: **no answer while Soloist is running; answers
+  again 3 s after Soloist is stopped** (tested once, clean result). avahi's log shows no conflict and it
+  still claims `ritititi.local`. Both processes hold UDP 5353. SSH by name worked for the first minutes
+  after Soloist started, presumably from the Mac's mDNS cache.
+- So the avahi/Soloist conflict is real, but the other way round from the third-party report: Soloist's
+  discovery works, avahi's hostname answers are lost.
+- Consequence: **address the Pi by IP** (`ritititi@192.168.1.122`); a DHCP reservation in the router keeps
+  it stable. Always pass `-o ConnectTimeout=8` to ssh/scp so a dead name cannot hang a command.
+
+### Boot-time service
+
+- `deploy/systemd/soloist.service` installed to `~/.config/systemd/user/` and enabled.
+- `/run/systemd/timesync/synchronized` exists on this image, so the `ExecStartPre` wait is valid.
+- `systemctl reboot` over SSH fails with "Interactive authentication required"; reboot needs `sudo`.
+- rfkill: Bluetooth still "Soft blocked: no" before the reboot (persistence across reboot: see below).
+
+### After reboot with `soloist.service` enabled (one minute after boot, before any login)
+
+- `pipewire`, `wireplumber`, `soloist` user units all active; Soloist started 21:23:25, zero restarts.
+- **Soloist restored its session**: `auth_state{logged_in:true}` without re-pairing; advertised on the LAN.
+- Bluetooth: not soft-blocked (the `rfkill unblock` persists), powered, "Audio Source" registered;
+  the speaker is still paired and trusted.
+- The speaker is **not** connected after boot (the HA100 did not reconnect by itself), so the default
+  sink is "Dummy Output". Connecting it is the daemon's job.
+- `filter-chain.service` was active again: `systemctl --user disable` does not stick. Use
+  `systemctl --user mask --now filter-chain.service` (done; `install.sh` must do the same).
+- RAM one minute after boot: 247 MB available of 415 MB.
+
+### Listening test
+
+- User reported no dropouts during the first listening period (roughly 10 minutes, phone volume 100 %,
+  normal Wi-Fi use). A longer soak under Wi-Fi load has not been done yet (open question 5).
+
+## Current state of the Pi (2026-12-01, end of step 3)
+
+- Address `ritititi@192.168.1.122` (DHCP; the user was advised to reserve it in the router). User `ritititi`.
+- Files in the home directory:
+  - `~/.config/ritititi/soloist.env` — device name and API key (secret, mode 600)
+  - `~/.config/systemd/user/soloist.service` — enabled; `filter-chain.service` masked
+  - `~/.config/wireplumber/wireplumber.conf.d/50-ritititi.conf`
+  - `~/.local/share/ritititi/bin/soloist` — Soloist 1.4.0.31 (expires about 2027-03-01)
+  - `~/.local/bin/ritititi` — the probe binary, to be replaced by the daemon
+  - `~/.local/share/soloist/` — Soloist's session (paired with the user's account); `~/.cache/soloist/` — cache
+  - `~/soloist-spike.log`, `~/ws-trace.log` — leftovers from the spike, safe to delete
+- Soloist logs: `journalctl _SYSTEMD_USER_UNIT=soloist.service` (works as the normal user).
+- No update timer yet; no daemon yet. To play now: `bluetoothctl connect <speaker-address>`, then pick
+  "Ritititi" in Spotify.
+
+## Provisioning steps that worked (source for `deploy/install.sh`)
+
+As root:
+
+```
+apt update && apt install -y pipewire wireplumber libspa-0.2-bluetooth libatomic1
+usermod -aG pipewire ritititi
+loginctl enable-linger ritititi
+nmcli connection modify "<wifi connection name>" 802-11-wireless.powersave 2
+rfkill unblock bluetooth
+reboot
+```
+
+As the user:
+
+```
+install -D deploy/wireplumber/50-ritititi.conf ~/.config/wireplumber/wireplumber.conf.d/50-ritititi.conf
+systemctl --user mask --now filter-chain.service
+# Soloist: download https://soloist-builds.spotifycdn.com/soloist_release_arm64.tar.gz, extract,
+#   install -m 755 soloist ~/.local/share/ritititi/bin/soloist
+# API key (typed by the user, never echoed):
+#   read -rs KEY && printf 'DEVICE_NAME=Ritititi\nSOLOIST_API_KEY=%s\n' "$KEY" > ~/.config/ritititi/soloist.env && chmod 600 ~/.config/ritititi/soloist.env
+install -D deploy/systemd/soloist.service ~/.config/systemd/user/soloist.service
+systemctl --user daemon-reload && systemctl --user enable --now soloist.service
+```
+
+Speaker pairing (speaker freshly powered on, white LED), in an interactive `bluetoothctl`:
+`agent KeyboardDisplay`, `default-agent`, `scan on`, wait about 10 s, `pair <MAC>`, `trust <MAC>`, `connect <MAC>`.
+
+First use: pick "Ritititi" in the Spotify app on the same Wi-Fi; this pairs Soloist with the account once.
+
+## Not done yet
+
+- 30–60 minute soak under Wi-Fi load (open question 5).
+- Activation with the speaker disconnected from the start (expected to behave like the mid-playback loss).
+- Pause for a few minutes, then play.

@@ -8,13 +8,15 @@ Bluetooth speaker, so the phone only acts as a remote control.
 - Audio: PipeWire, WirePlumber and BlueZ on Raspberry Pi OS Lite (64-bit, Debian Trixie).
 - Glue: a small Rust daemon that connects the speaker when Ritititi is playing and releases it when idle.
 
-Status: planning complete, implementation not started. See [`docs/PLAN.md`](docs/PLAN.md).
+Status: the Pi is set up and plays Spotify to the speaker when the speaker is connected by hand.
+The daemon that connects it automatically is not written yet. See [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Documentation
 
 - [`docs/PLAN.md`](docs/PLAN.md) — architecture, steps, status, verification checklist
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — decisions and rejected alternatives
 - [`docs/REFERENCE.md`](docs/REFERENCE.md) — verified facts and sources
+- [`docs/SPIKE.md`](docs/SPIKE.md) — what was observed on the device, and the provisioning steps that worked
 
 ## Requirements
 

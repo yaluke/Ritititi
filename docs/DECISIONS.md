@@ -155,3 +155,11 @@ Record the answers here as new dated entries, with the evidence in `SPIKE.md`.
 - The stock image soft-blocks Bluetooth. `install.sh` must unblock it (root).
 
 Still open: question 5 (radio coexistence over a long session) and reboot persistence.
+
+### D19. Address the Pi by IP, not by `ritititi.local` (corrects D17)
+
+- **Observed:** while Soloist runs, `ritititi.local` does not resolve from the Mac; it resolves again when
+  Soloist stops. Spotify discovery itself is unaffected, and avahi stays installed.
+- **Choice:** use `ritititi@192.168.1.122` for SSH and in the `Makefile`; the user should reserve that
+  address in the router. Not pursued: stopping avahi (would not bring the name back) or working around
+  Soloist's mDNS responder.

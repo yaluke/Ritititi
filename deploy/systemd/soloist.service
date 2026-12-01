@@ -1,0 +1,21 @@
+# systemd user unit: Spotify Soloist as the Connect device "Ritititi".
+# Installed to ~/.config/systemd/user/soloist.service
+[Unit]
+Description=Spotify Soloist (Ritititi Connect device)
+After=pipewire.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+
+[Service]
+# DEVICE_NAME and SOLOIST_API_KEY; mode 600, never committed.
+EnvironmentFile=%h/.config/ritititi/soloist.env
+# Soloist needs a correct clock (TLS, build expiry). Wait up to 90 s for time sync, then start anyway.
+ExecStartPre=/bin/sh -c 'i=0; until [ -e /run/systemd/timesync/synchronized ] || [ $i -ge 45 ]; do sleep 2; i=$((i+1)); done'
+ExecStart=%h/.local/share/ritititi/bin/soloist -n ${DEVICE_NAME} -k ${SOLOIST_API_KEY} -w 127.0.0.1:9091
+Restart=on-failure
+RestartSec=5
+# Exit code 10 = build expired; restarting cannot fix that, the updater must run.
+RestartPreventExitStatus=10
+TimeoutStartSec=120
+
+[Install]
+WantedBy=default.target

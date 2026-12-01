@@ -6,11 +6,17 @@ Tick a step when it is complete and note the date. The first unticked step is th
 
 - [x] Step 1 — Project bootstrap (2026-12-01)
 - [x] Step 2 — Mac toolchain (2026-12-01; `make build` produces a 4 MB static aarch64 binary, not yet run on the Pi)
-- [ ] Step 3 — Manual spike on the Pi (results in `docs/SPIKE.md`)
+- [x] Step 3 — Manual spike on the Pi (2026-12-01; results in `docs/SPIKE.md`, decisions D15–D19).
+      Not yet done: 30–60 minute soak under Wi-Fi load.
 - [ ] Step 4 — Rust daemon
 - [ ] Step 5 — Units, updater, provisioning
 
-Blocked on the user for step 3: flash the SD card, generate the Soloist API key, have the speaker at hand.
+Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`) and `soloist.service` are set up
+and survive a reboot. Until the daemon exists, the speaker must be connected by hand:
+`bluetoothctl connect <speaker-address>` on the Pi.
+
+Plan text below predates the spike. Where it disagrees with `DECISIONS.md` D15–D19, the decisions win:
+gating is required, routing is the plain default sink, and the Pi is addressed by IP, not `ritititi.local`.
 
 ## Context
 
@@ -70,15 +76,16 @@ Inputs: Soloist `auth_state`, `device_changed{is_active}`, `playback_state` / `p
 
 Rules, re-evaluated on every input:
 
-1. `is_active` and status is `playing`/`buffering` and no speaker sink → `Device1.Connect()`, retrying
-   until `connect_timeout_s`, polling `pw-dump` until the sink exists.
+1. `is_active` and status is `playing`/`buffering` and no speaker sink → send `pause` (Soloist would
+   otherwise play into the dummy sink), `Device1.Connect()`, retrying until `connect_timeout_s`, polling
+   `pw-dump` until the sink exists; then send `play` if we paused and it is still paused and active.
 2. Connect window expires → send `pause`, then `deactivate`; log why.
 3. Speaker drops while wanted → same as rule 1 with a shorter window, then rule 2.
 4. Speaker connected but not (active and playing) for `idle_disconnect_s` → `Device1.Disconnect()`.
 5. Every rule is gated on `is_active`: `playing` with `is_active: false` means the account is playing elsewhere.
 
 The reconciler is a pure function `(state, event) → (state, actions)`, unit-tested on the Mac.
-Pausing before connect and resuming after is added only if the Pi spike shows audio is lost without it.
+The spike showed audio is lost without the pause/play gating in rule 1 (decision D16).
 
 ## Files to create
 
@@ -231,7 +238,10 @@ loopback sink), whether pause/play gating is needed, volume approach, whether av
 
 - `soloist.rs` (connect, reconnect, log events) → `bluez.rs` → `pipewire.rs` → `controller.rs` with tests
   → `main.rs`, `config.rs`.
-- `make deploy HOST=ritititi.local` (build, `scp`, restart the user unit).
+- `make deploy` (build, `scp`, restart the user unit). The Pi is `ritititi@192.168.1.122`.
+- Before coding the WebSocket commands, fetch the exact command envelope from
+  https://developer.spotify.com/documentation/soloist/reference/websocket-api (not yet verified).
+  `soloist ctl pause|play|deactivate` on the Pi is a working fallback and a way to test by hand.
 
 ### Step 5 — Units, updater, provisioning
 
@@ -259,7 +269,8 @@ decided and what is the next step?" — it must answer correctly from the repo a
 On the Mac: `cargo test` (config parsing, WebSocket message shapes, every reconciler rule above);
 the cross-compiled binary starts on the Pi.
 
-On the Pi (`journalctl --user -u ritititi -u soloist -f`):
+On the Pi (`journalctl -f _SYSTEMD_USER_UNIT=soloist.service + _SYSTEMD_USER_UNIT=ritititi.service`;
+`journalctl --user` does not work there):
 
 1. Cold boot, nobody logged in → "Ritititi" appears in Spotify within about a minute.
 2. Speaker on → pick Ritititi → audio within about 10 s, at the safe volume, never 100 %.

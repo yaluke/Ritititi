@@ -15,7 +15,8 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
 - `docs/PLAN.md` — status checklist (the first unticked step is next), architecture, steps, verification.
 - `docs/DECISIONS.md` — what was decided, what was rejected and why, open questions.
 - `docs/REFERENCE.md` — verified facts and sources on Soloist, the Linux audio stack, the Pi, the build.
-- `docs/SPIKE.md` — results of the on-device experiments (exists once step 3 has run).
+- `docs/SPIKE.md` — what was observed on the Pi, its current state, and the provisioning steps that worked.
+  Where it disagrees with `REFERENCE.md` or the plan text, `SPIKE.md` and the later decisions win.
 
 ## Hard rules
 
@@ -30,8 +31,10 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
 
 ## Hardware
 
-- The Pi is reached with `ssh ritititi.local` (hostname may change if avahi has to be disabled; check
-  `docs/SPIKE.md`). Read-only inspection is fine; ask before changing anything on it.
+- The Pi is reached with `ssh -o ConnectTimeout=8 ritititi@192.168.1.122` (user `ritititi`, key auth).
+  **Do not use `ritititi.local`**: the name stops resolving while Soloist runs and the command hangs.
+  `sudo` on the Pi needs the user's password, so root commands are given to the user to run.
+  Read-only inspection is fine; ask before changing anything on it.
 - These need the user's hands: flashing the SD card, generating the API key in the Spotify developer
   dashboard, putting the speaker in pairing mode, picking "Ritititi" in the Spotify app.
 - The development Mac is Apple Silicon with Homebrew. The Rust toolchain is installed in step 2.
@@ -43,10 +46,12 @@ bare cargo commands with `PATH=/opt/homebrew/opt/rustup/bin:$PATH`.
 
 - `make test` — unit tests on the Mac.
 - `make build` — cross-compile the static binary for the Pi.
-- `make deploy HOST=ritititi.local` — build and copy the binary to `~/.local/bin` on the Pi.
+- `make deploy` — build and copy the binary to `~/.local/bin` on the Pi (`HOST=user@address` to override).
 - `src/main.rs` is currently a probe (lists BlueZ objects; with a `ws://` argument prints Soloist
   events). The daemon replaces it in step 4.
-- On the Pi: `journalctl --user -u ritititi -u soloist -f` — live logs.
+- On the Pi: `journalctl -f _SYSTEMD_USER_UNIT=soloist.service` — live Soloist logs
+  (`journalctl --user` finds no journal there).
+- On the Pi: `~/.local/share/ritititi/bin/soloist ctl now|status|pause|play|trace` — inspect and control Soloist.
 
 ## Upkeep
 
