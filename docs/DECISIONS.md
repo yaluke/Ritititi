@@ -204,3 +204,34 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
 
 - `soloist ctl activate` then `ctl play` on the Pi makes Ritititi the active device with no phone, and
   `bluetoothctl disconnect <MAC>` simulates losing the speaker. This is how the daemon was tested over SSH.
+
+### D23. Updater and provisioning (step 5; refines D12)
+
+- **Check cheaply with `If-Modified-Since`.** The script keeps an empty file `soloist.stamp` whose
+  modification time is the server's `Last-Modified` of the installed build (`curl --remote-time`, then
+  `touch -r`) and sends it back with `curl --time-cond`, so a check with nothing new is a 304 with no
+  body (1 s) instead of a 13 MB download (11 s). The stamp is written only after the build it belongs
+  to is installed (or found identical by `--version`).
+  **Rejected after trying it on the Pi:** the ETag (`--etag-compare`). The CDN sends an `ETag` but
+  ignores `If-None-Match` and returns the whole file.
+- **Never interrupt music.** If Soloist reports `playing` or `buffering` (`soloist ctl now --json`) the
+  run does nothing, before the download and again before the swap. A paused Soloist is restarted.
+- **Expiry is handled by `OnFailure=soloist-update.service`** in `soloist.service`. Exit code 10 is
+  excluded from `Restart=`, so the unit fails and systemd starts the updater. When the unit is failed or
+  the binary is missing, the script ignores the stamp and the playing check. If the server's build is the
+  one already installed, it does not restart anything, so a build that is expired on the server too
+  cannot cause a loop.
+- **Swap and rollback.** Download and unpack next to the target (not `/tmp`, which is RAM on the Pi),
+  require `soloist --version` to run, keep the old binary as `soloist.old` (hard link), rename the new
+  one into place, restart, and after 15 s roll back if the unit is not active and it was before.
+- **Timer:** `OnStartupSec=3min` plus `OnCalendar=Mon 04:00`. **No `Persistent=true`** (D12 had it): the
+  boot run already covers a weekly run missed while powered off.
+- **`install.sh` runs on the Pi** as the login user, from a copy of `deploy/` plus the binary that
+  `make install` puts in `~/ritititi-install`. Every step checks before changing; root steps go through
+  `sudo` and are skipped when done, so on a provisioned Pi it needs no password. It reads the API key
+  without echo, writes `soloist.env` with mode 600, and never restarts a running Soloist.
+- **Two passes on a new system:** pass 1 installs and asks for a reboot; the user pairs the speaker with
+  `bluetoothctl` (D10 stands); pass 2 writes `config.toml` from the single paired device (or `SPEAKER=`)
+  and starts the daemon. Without a paired speaker the daemon is not started.
+- **Rejected:** driving provisioning from the Mac over SSH step by step (sudo needs a terminal anyway);
+  pairing inside the script (not in the MVP).

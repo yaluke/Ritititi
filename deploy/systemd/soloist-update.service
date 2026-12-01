@@ -1,0 +1,9 @@
+# systemd user unit: one run of the Soloist updater.
+# Started by soloist-update.timer and by OnFailure= in soloist.service.
+# Installed to ~/.config/systemd/user/soloist-update.service
+[Unit]
+Description=Update Spotify Soloist (builds expire after 90 days)
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/ritititi/bin/soloist-update.sh

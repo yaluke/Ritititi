@@ -8,20 +8,77 @@ Bluetooth speaker, so the phone only acts as a remote control.
 - Audio: PipeWire, WirePlumber and BlueZ on Raspberry Pi OS Lite (64-bit, Debian Trixie).
 - Glue: a small Rust daemon that connects the speaker when Ritititi is playing and releases it when idle.
 
-Status: the Pi plays Spotify to the speaker, and the daemon connects and releases the speaker by itself.
-Still to come: the Soloist update timer and an install script. See [`docs/PLAN.md`](docs/PLAN.md).
+Status: working. The Pi plays Spotify to the speaker, and the daemon connects and releases the speaker
+by itself. Progress and open checks are in [`docs/PLAN.md`](docs/PLAN.md).
+
+## What you need
+
+- Raspberry Pi Zero 2 W, microSD card, a Bluetooth (A2DP) speaker
+- A Spotify Premium account, to generate the Soloist API key (listening then works for any account)
+- A Mac (or Linux machine) with `make`, `ssh` and a Rust toolchain with the
+  `aarch64-unknown-linux-musl` target: `brew install rustup && rustup default stable &&
+  rustup target add aarch64-unknown-linux-musl`
+
+## Setup
+
+1. **Flash** Raspberry Pi OS Lite (64-bit, Debian 13 "Trixie") with Raspberry Pi Imager. In its settings
+   set a user name, your Wi-Fi, and your SSH public key. Boot the Pi and find its IP address; reserve it
+   in the router. Use the address, not `<hostname>.local`: the name stops resolving while Soloist runs.
+2. **Generate an API key** at <https://developer.spotify.com/dashboard/soloist>. Keep it to yourself; it
+   is typed into the Pi once and never goes into this repository.
+3. **Install**, from this folder on the Mac, in your own terminal:
+
+   ```
+   make install HOST=user@192.168.1.50
+   ```
+
+   This cross-compiles the daemon, copies it with `deploy/` to the Pi and runs `deploy/install.sh` there.
+   It asks for the sudo password and the API key, installs PipeWire, WirePlumber and the Bluetooth
+   plugin, downloads Soloist from Spotify, and sets up the services. Then reboot the Pi: `sudo reboot`.
+4. **Pair the speaker** once. Put it in pairing mode and, on the Pi, run `bluetoothctl`:
+
+   ```
+   agent KeyboardDisplay
+   default-agent
+   scan on                    (wait about 10 s for the speaker to show up)
+   pair  AA:BB:CC:DD:EE:FF
+   trust AA:BB:CC:DD:EE:FF
+   quit
+   ```
+5. **Run `make install HOST=…` again.** It finds the paired speaker, writes
+   `~/.config/ritititi/config.toml` and starts the daemon. With several paired speakers, pick one:
+   `ssh user@address SPEAKER=AA:BB:CC:DD:EE:FF sh ritititi-install/install.sh`.
+6. **Play.** Open Spotify on a phone on the same Wi-Fi and pick "Ritititi" as the device. The first time,
+   this also links Soloist to your account. The speaker only needs to be switched on.
+
+`make install` is safe to repeat; it changes only what is missing and never restarts a playing Soloist.
+
+## How it behaves
+
+- Pick Ritititi and press play: the daemon holds playback for the few seconds the speaker needs to
+  connect, then starts it. If the speaker does not come up within 30 s, Ritititi gives the playback back.
+- Speaker lost mid-track: playback pauses, and resumes if the speaker returns within 30 s.
+- Nothing played for 10 minutes: the speaker is released (it can then be used by another device).
+- Both times are in `~/.config/ritititi/config.toml` ([example](deploy/config.example.toml)).
+- Soloist builds expire after 90 days. A timer checks for a new build weekly and after boot, and
+  installs it when no music is playing. If a build does expire, Soloist's service fails and the
+  updater runs at once.
+
+## Day to day
+
+| | |
+|---|---|
+| `make test` | unit tests on the Mac |
+| `make deploy` | rebuild the daemon, copy it to the Pi, restart it (does not interrupt music) |
+| `make logs` | follow the Soloist and daemon logs |
+| `~/.local/share/ritititi/bin/soloist ctl status` (on the Pi) | is Soloist logged in and active |
+| `systemctl --user start soloist-update.service` (on the Pi) | check for a new Soloist build now |
 
 ## Documentation
 
 - [`docs/PLAN.md`](docs/PLAN.md) — architecture, steps, status, verification checklist
 - [`docs/DECISIONS.md`](docs/DECISIONS.md) — decisions and rejected alternatives
 - [`docs/REFERENCE.md`](docs/REFERENCE.md) — verified facts and sources
-- [`docs/SPIKE.md`](docs/SPIKE.md) — what was observed on the device, and the provisioning steps that worked
+- [`docs/SPIKE.md`](docs/SPIKE.md) — what was observed on the device
 
-## Requirements
-
-- Raspberry Pi Zero 2 W, microSD card, a Bluetooth (A2DP) speaker
-- Spotify Premium account (to generate the Soloist API key)
-- A Mac or Linux machine to build and deploy from
-
-The setup guide will be written once the on-device steps are proven.
+Spotify Soloist is closed source and may not be redistributed; the Pi downloads it from Spotify.

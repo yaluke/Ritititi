@@ -4,6 +4,9 @@
 Description=Spotify Soloist (Ritititi Connect device)
 After=pipewire.service wireplumber.service
 Wants=pipewire.service wireplumber.service
+# Reached when Soloist exits with code 10 (build expired; see RestartPreventExitStatus below):
+# fetch the current build, which also restarts this unit.
+OnFailure=soloist-update.service
 
 [Service]
 # DEVICE_NAME and SOLOIST_API_KEY; mode 600, never committed.

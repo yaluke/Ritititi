@@ -7,7 +7,7 @@ BIN    := target/$(TARGET)/release/ritititi
 HOST   ?= ritititi@192.168.1.122
 SSH    := ssh -o ConnectTimeout=8
 
-.PHONY: build test deploy logs
+.PHONY: build test deploy install logs
 
 build:            ## cross-compile the static binary for the Pi
 	$(CARGO) build --release --target $(TARGET)
@@ -22,6 +22,13 @@ deploy: build     ## copy the binary to ~/.local/bin on the Pi and restart the d
 	scp -o ConnectTimeout=8 $(BIN) $(HOST):.local/bin/ritititi.new
 	$(SSH) $(HOST) 'mv ~/.local/bin/ritititi.new ~/.local/bin/ritititi && \
 		{ systemctl --user try-restart ritititi.service || echo "binary copied; ritititi.service is not installed"; }'
+
+# Run this in your own terminal: install.sh may ask for the sudo password and the Soloist API key.
+# On a Pi that is already set up it changes nothing and asks nothing.
+install: build    ## provision the Pi: copy deploy/ and the binary to ~/ritititi-install, run install.sh there
+	COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -cf - -C deploy . -C $(CURDIR)/$(dir $(BIN)) ritititi | \
+		$(SSH) $(HOST) 'rm -rf ritititi-install && mkdir ritititi-install && tar -xf - -C ritititi-install'
+	$(SSH) -t $(HOST) 'sh ritititi-install/install.sh'
 
 logs:             ## follow the Soloist and daemon logs on the Pi
 	$(SSH) $(HOST) 'journalctl -f -n 50 _SYSTEMD_USER_UNIT=soloist.service + _SYSTEMD_USER_UNIT=ritititi.service'

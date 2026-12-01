@@ -1,0 +1,14 @@
+# systemd user unit: check for a new Soloist build weekly and a few minutes after every boot.
+# Installed to ~/.config/systemd/user/soloist-update.timer
+[Unit]
+Description=Check for a new Spotify Soloist build
+
+[Timer]
+# The boot-time run also covers a weekly run missed while the Pi was off, so Persistent= is not
+# needed. A check that finds nothing new is one small HTTP request (If-Modified-Since).
+OnStartupSec=3min
+OnCalendar=Mon 04:00
+RandomizedDelaySec=30min
+
+[Install]
+WantedBy=timers.target

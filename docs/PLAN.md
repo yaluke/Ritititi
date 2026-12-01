@@ -10,13 +10,24 @@ Tick a step when it is complete and note the date. The first unticked step is th
       Not yet done: 30–60 minute soak under Wi-Fi load.
 - [x] Step 4 — Rust daemon (2026-12-01; deployed and running as `ritititi.service`; results in
       `docs/SPIKE.md` "Daemon on the Pi", decisions D20–D22).
-      Not yet done, needs the user's hands: speaker really switched off (mid-track and before activation),
-      transfer to the phone and back, listening for a clean resume, reboot with the daemon enabled.
-- [ ] Step 5 — Units, updater, provisioning (`ritititi.service` and `config.example.toml` already exist;
-      left: update script and timer, `install.sh`, README setup guide)
+      Hands-on checks with the user done the same evening (speaker unplugged mid-track, left off,
+      picked while off, transfers to the phone and back): all behaved as designed.
+      Open: a small audible glitch at resume; reboot with the daemon enabled.
+- [x] Step 5 — Units, updater, provisioning (2026-12-01). `deploy/soloist-update.sh`,
+      `soloist-update.service`/`.timer`, `OnFailure=` in `soloist.service`, `deploy/install.sh`,
+      `make install`, README setup guide; decision D23; results in `docs/SPIKE.md` "Step 5 on the Pi".
+      Verified on the Pi: `make install` on the provisioned system, a real updater run, the 304 path,
+      and verification item 9 (stub exiting 10 → updater restores the service in 36 s).
+      Not verified: item 11 (fresh SD image + `install.sh`; needs a re-flash), so the root steps and the
+      API-key prompt of `install.sh` have never run; and a swap to a genuinely newer build with rollback
+      (only exercised on the Mac against fake builds).
+
+All five steps are done. Open items, none blocking: the small glitch at resume, a reboot with the daemon
+enabled, the 30–60 minute soak under Wi-Fi load, verification item 11.
 
 Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`), `soloist.service` and
 `ritititi.service` are set up and enabled. Picking "Ritititi" in Spotify is all that is needed to play.
+The update timer is enabled (weekly and after boot).
 
 Plan text below predates the spike and the daemon. Where it disagrees with `DECISIONS.md` D15–D22, the
 decisions win: gating is required, routing is the plain default sink, the Pi is addressed by IP, there is

@@ -30,6 +30,15 @@ Announcement: https://developer.spotify.com/blog/2026-08-13-introducing-spotify-
 - Linux arm32: `…/soloist_release_arm32.tar.gz` · Linux x86_64: `…/soloist_release_x86_64.tar.gz`
 - macOS arm64: `…/soloist_release_osx_arm64.tar.gz` (useful for testing the WebSocket client on the Mac)
 - Unversioned URLs; no manifest, checksum or signature is published [V, soloist#31].
+- Observed 2026-12-01 [V]: the CDN answers `HEAD` with `etag`, `last-modified` and `content-length`
+  (arm64 tarball 13.4 MB; the binary inside is 33 MB), `cache-control: private, max-age=0`.
+  **`If-Modified-Since` with the `Last-Modified` value gets a 304; `If-None-Match` with the ETag is
+  ignored and gets a 200 with the full body** (tested from the Mac and from the Pi).
+- Observed [V]: Soloist logs `client expires in 89 days` at start (build of the same day), stops
+  cleanly on SIGTERM ("shutting down" … "stopped"), and after a restart logs `restoring session` and is
+  logged in again 1 s later, not active. The binary in the tarball carries the date 2000-01-01.
+- Observed [V]: `soloist ctl now --json` prints one `playback_state` frame, e.g.
+  `{"type":"playback_state","status":"playing",…}`; usable from shell to ask "is music playing".
 - Install, as documented:
   ```
   curl --fail --location -o soloist.tar.gz https://soloist-builds.spotifycdn.com/soloist_release_arm64.tar.gz
@@ -228,7 +237,12 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
 - [3P] Wi-Fi throughput drops while Bluetooth streams; results vary by user; a USB Bluetooth dongle
   with `dtoverlay=disable-bt` gave clean audio (RPi-Distro/firmware-nonfree#33).
 - Wi-Fi power save: `nmcli connection modify <con> 802-11-wireless.powersave 2`; check with
-  `iw dev wlan0 get power_save`.
+  `iw dev wlan0 get power_save`. Observed: `nmcli -g 802-11-wireless.powersave connection show <con>`
+  then prints `disable`, not `2`. The image's Wi-Fi connection is named `netplan-wlan0-<SSID>`.
+- Observed on the Pi: `/tmp` is a 208 MB tmpfs (RAM); `curl` 8.14.1 (has `--etag-compare`,
+  `--retry-all-errors`); GNU tar 1.35; systemd 257; `bluetoothctl devices Paired` prints
+  `Device <MAC> <name>`; a normal user's `PATH` has no `/usr/sbin` (rfkill state is read from
+  `/sys/class/rfkill/*/{type,soft}` instead).
 - `dtoverlay=vc4-kms-v3d,noaudio` disables HDMI audio while keeping KMS; stock `config.txt` has
   `dtparam=audio=on`. Optional, since `monitor.alsa = disabled` already hides ALSA sinks.
 - The first user is not in the `bluetooth` or `pipewire` groups.

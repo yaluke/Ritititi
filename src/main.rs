@@ -80,6 +80,8 @@ async fn main() -> Result<()> {
                 Action::Deactivate => {
                     let window = config.timing.connect_timeout_s;
                     send(&commands_tx, Command::Deactivate, &format!("speaker did not come up within {window} s"));
+                    // The next connect window should log its first failure again.
+                    connect_error.lock().unwrap().clear();
                 }
                 Action::Connect => {
                     let (speaker, events_tx) = (speaker.clone(), events_tx.clone());

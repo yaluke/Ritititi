@@ -48,6 +48,8 @@ bare cargo commands with `PATH=/opt/homebrew/opt/rustup/bin:$PATH`.
 - `make build` — cross-compile the static binary for the Pi.
 - `make deploy` — build, copy the binary to `~/.local/bin` on the Pi and restart `ritititi.service`
   if it is running (`HOST=user@address` to override). Changes the Pi: ask first.
+- `make install` — provision or re-check the Pi with `deploy/install.sh`. The user runs it in their own
+  terminal (it may ask for the sudo password and the API key); do not run it for them.
 - `make logs` — follow the Soloist and daemon logs from the Pi (`journalctl --user` finds no journal
   there; the units are selected with `_SYSTEMD_USER_UNIT=`).
 - Code map: `src/controller.rs` is the pure reconciler with its tests; `soloist.rs` (WebSocket),

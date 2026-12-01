@@ -224,10 +224,76 @@ powered on throughout). Times are from the journal of `ritititi.service` and `so
 Files added on the Pi: `~/.config/ritititi/config.toml` (HA100, 30 s / 600 s),
 `~/.config/systemd/user/ritititi.service` (enabled), `~/.local/bin/ritititi` (the daemon, replaces the probe).
 
+### Retest with the user listening (2026-12-01, about 22:10)
+
+- **Simulated link drop** (`bluetoothctl disconnect` while playing): paused 80 ms after the loss was seen,
+  `play` sent 7 s later. The user heard the music stop and come back **with a small glitch at the resume**.
+  Cause not investigated (candidates: the 1 s settle time is too short, or the A2DP stream start itself).
+- **HA100 really unplugged and plugged back in:** loss seen at 22:13:17.30, paused 75 ms later,
+  `Connect()` succeeded 3.7 s after that, sink 0.4 s later, `play` at 22:13:23.29. The user heard the
+  music return 10–15 s after plugging it back in. The time between pulling the plug and the Pi noticing
+  is not known; music played during it is lost (Bluetooth link supervision timeout, not ours to shorten
+  from the daemon).
+- During that reconnect bluetoothd logged `policy.c:reconnect_timeout() Reconnecting services failed:
+  Device or resource busy (16)`: its own auto-reconnect ran into our `Connect()`. No visible effect.
+- **HA100 unplugged and left off:** the user announced unplugging at about 22:15:05; the Pi saw the loss
+  at 22:15:28.30 (so roughly 20 s of music went nowhere), paused 75 ms later, logged one
+  `connect failed, retrying: org.bluez.Error.Failed: br-connection-page-timeout` (repeats suppressed, as
+  intended), and at 22:15:59.29 sent `deactivate`; Soloist logged "no longer active device" 40 ms later.
+  Afterwards `ctl status` showed `active device: no`, while `ctl now` showed
+  `buffering | 4:47 / 4:32` (a position past the end of the track). Not understood; the daemon ignores
+  playback state while not active, so it has no effect.
+  Explained by the next entry: the account had started playing on another device (the phone), which
+  Soloist reports as `buffering`/`playing` with `is_active:false`.
+- **Ritititi picked on the phone with the HA100 still unplugged:** `became active device` at
+  22:16:41.18, `pause` sent 2 ms later and effective after 80 ms, 30 s of failed connects, `deactivate` at
+  22:17:11.29, "no longer active device". End state: paused, not active, stream on "Dummy Output".
+  The user saw the phone show music as playing at some point during this. No `connect failed` line was
+  logged in this window because the error text was the same as in the previous window (fixed in the
+  source afterwards: the de-duplication is reset when a window ends; not yet deployed).
+- **HA100 plugged back in while Ritititi was idle:** at 22:19:52 the link came up with no `Connect()`
+  from the daemon (the HA100 or BlueZ's own reconnect policy did it; the device is trusted), and the sink
+  followed 1 s later. So the HA100 does reconnect by itself after a link loss, unlike after a Pi reboot.
+- **Transfers phone ↔ Ritititi** (three activations, two hand-offs to the phone, 22:20–22:22): the daemon
+  sent no command and touched nothing. On hand-off Soloist reports `is_active:false` and keeps `playing`;
+  the speaker stays connected (the idle timer would release it after 10 minutes). Coming back, playback
+  starts at once because the sink is there. The activation sequence is again
+  `idle → buffering → playing` with `is_active:false`, then `device_changed{true}` about 0.3 s later.
+- **Switching off only the amplifier/speakers behind the HA100 is invisible to the Pi**: the receiver
+  stays powered, the link stays up, Soloist keeps playing. Nothing the daemon can detect.
+
+## Step 5 on the Pi (2026-12-01)
+
+- The user ran `make install` from the Mac (through a shell without a terminal). On the already
+  provisioned Pi `install.sh` asked nothing, needed no sudo, and changed only: `soloist-update.sh`
+  (new), `soloist.service` (now with `OnFailure=`), `soloist-update.service` and `.timer` (new, timer
+  enabled). Music was playing throughout; `soloist.service` and `ritititi.service` were not restarted
+  (their start times stayed at 21:41).
+- The timer fired at once (its 3-minute startup delay had long passed) and the updater logged
+  "music is playing, not checking now", exit 0. Next run scheduled Mon 2026-12-07 04:12.
+- `systemctl --user show soloist.service -p OnFailure` → `soloist-update.service`.
+- **Real updater runs** (music paused with `ctl pause` first). With the first version of the script
+  (ETag) both runs downloaded the full file: the CDN ignores `If-None-Match`. After switching to
+  `If-Modified-Since`: run 1 downloaded (11 s) and logged "already installed: soloist 1.4.0.31 …",
+  writing `soloist.stamp` with the server's date; run 2 took 1 s and logged "no new build on the
+  server". Soloist was not restarted by either.
+- **Expired-build path (verification item 9):** `soloist` replaced by a script that exits 10, then
+  `systemctl --user restart soloist.service`. systemd: "Main process exited, status=10", "Failed with
+  result 'exit-code'", "Triggering OnFailure= dependencies". The updater downloaded and installed the
+  real build 21 s later, restarted the unit, and after its 15 s check logged "soloist.service is running
+  with the new build". 36 s from failure to done. Soloist restored its session (logged in, not active);
+  the daemon reconnected to the WebSocket by itself. Test leftovers removed.
+- The daemon's log fix (de-duplication reset per connect window) was deployed at 22:24 with
+  `make deploy`; the daemon restarted while music played and playback was not paused.
+- Not observed: a swap to a genuinely newer build, the rollback, a fresh image.
+
+Files added on the Pi: `~/.local/share/ritititi/soloist.stamp`, `~/.local/share/ritititi/bin/soloist-update.sh`,
+`~/.config/systemd/user/soloist-update.{service,timer}`, `~/ritititi-install/` (copy of `deploy/` plus
+the binary, left by `make install`; safe to delete).
+
 ## Not done yet
 
-- With the daemon: speaker really powered off (mid-track, and before activation), transfer to the phone
-  and back, listening for clipped audio at resume, reboot with `ritititi.service` enabled.
+- With the daemon: reboot with `ritititi.service` enabled; the cause of the small glitch at resume.
 
 - 30–60 minute soak under Wi-Fi load (open question 5).
 - Activation with the speaker disconnected from the start (expected to behave like the mid-playback loss).
