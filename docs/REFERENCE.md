@@ -211,6 +211,11 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
   - v6: `default-features = false, features = ["tokio", "proxy"]`.
   - v5: `default-features = false, features = ["tokio"]`.
   - Check docs.rs for the v6 proxy macro before coding; it post-dates model training.
+- Confirmed on 2026-12-01 with zbus 6.6.0, tokio 1.54, tokio-tungstenite 0.30, rustc 1.100.1 [V]:
+  - Features in use: `tokio`, `proxy`, `object-manager` (the last one provides `fdo::ObjectManagerProxy`).
+  - **v6 API change:** proxy builder methods `.destination(…)` and `.path(…)` return `Self`, not
+    `Result`; only `.build().await` is fallible. Do not put `?` after them.
+  - `linker = "rust-lld"` works; zig is not needed. Release binary is about 4 MB, statically linked.
 - `bluer` depends on libdbus through the `dbus` crate [I]; avoided.
 - `aarch64-unknown-linux-musl` gives a static binary. With pure-Rust crates,
   `[target.aarch64-unknown-linux-musl] linker = "rust-lld"` in `.cargo/config.toml` should suffice [I];
@@ -221,7 +226,15 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
 ## 4. Development Mac (as found 2026-12-01)
 
 - Apple Silicon, macOS 26.7. Homebrew, git, make, ssh present. Raspberry Pi Imager installed.
-- Not installed: Rust (rustup, cargo), zig, cargo-zigbuild, just, Docker.
+- **Raspberry Pi Imager (2.0.12) must be run
+  from an admin account**; from a standard account it fails with "failed to unmount disk". The SD card is
+  `disk5` in the built-in SDXC reader (check with `diskutil list` before touching it).
+- Not installed: zig, cargo-zigbuild, just, Docker.
+- Rust installed in step 2 with `brew install rustup` (stable 1.100.1 + target
+  `aarch64-unknown-linux-musl`). Homebrew's rustup is **keg-only**: `cargo` is at
+  `/opt/homebrew/opt/rustup/bin` and is not on `PATH` unless the user adds it to `~/.zshrc`.
+  The `Makefile` prepends that directory itself; for bare `cargo` commands prefix
+  `PATH=/opt/homebrew/opt/rustup/bin:$PATH`.
 
 ## 5. Why not Zephyr or an open-source client (evidence for D1, D2)
 

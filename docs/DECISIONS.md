@@ -126,3 +126,32 @@ Record the answers here as new dated entries, with the evidence in `SPIKE.md`.
 5. **Radio coexistence.** Is A2DP clean over 30–60 minutes with Wi-Fi traffic on the shared 2.4 GHz
    radio? Mitigations in order: Wi-Fi power save off, 20 MHz channel, USB Bluetooth dongle.
 6. **Footprint.** RAM per process on the 512 MB board.
+
+## 2026-12-01 — results of the Pi spike (evidence in `SPIKE.md`)
+
+### D15. Routing: plain default sink
+
+- **Choice:** Soloist started without `--pipewire-device`; the speaker is the only real sink.
+- **Why:** observed that the stream follows the default sink in both directions. When the speaker is
+  absent WirePlumber provides a "Dummy Output" sink, so the "no target node" error never occurs.
+- **Closes** open question 1. `node.linger` and the loopback sink are not needed.
+
+### D16. Pause/play gating is required
+
+- **Choice:** when Ritititi is active and playing but the speaker sink is absent, the daemon sends
+  `pause`, connects the speaker, and sends `play` once the sink exists. It resumes only if it paused
+  itself and the state is still paused and active.
+- **Why:** observed that Soloist keeps playing into the dummy sink with no event; audio is lost silently.
+- **Closes** open question 2 and supersedes the "gating only if needed" note in D9.
+
+### D17. avahi stays; volume via WirePlumber
+
+- avahi and Soloist's own mDNS coexist; discovery works. `ritititi.local` keeps resolving. Closes question 3.
+- `node.stream.default-playback-volume = 0.064` gave a 40 % first-play volume. No `set_volume` needed.
+  Closes question 4.
+
+### D18. `rfkill unblock bluetooth` is part of provisioning
+
+- The stock image soft-blocks Bluetooth. `install.sh` must unblock it (root).
+
+Still open: question 5 (radio coexistence over a long session) and reboot persistence.

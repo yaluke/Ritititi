@@ -38,11 +38,14 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
 
 ## Commands
 
-Filled in as they come to exist.
+`cargo` is not on `PATH` by default (Homebrew's rustup is keg-only). Use the `make` targets, or prefix
+bare cargo commands with `PATH=/opt/homebrew/opt/rustup/bin:$PATH`.
 
-- `cargo test` — unit tests (run on the Mac).
-- `make build` — cross-compile for the Pi. *(step 4)*
-- `make deploy HOST=ritititi.local` — build, copy, restart the user unit. *(step 4)*
+- `make test` — unit tests on the Mac.
+- `make build` — cross-compile the static binary for the Pi.
+- `make deploy HOST=ritititi.local` — build and copy the binary to `~/.local/bin` on the Pi.
+- `src/main.rs` is currently a probe (lists BlueZ objects; with a `ws://` argument prints Soloist
+  events). The daemon replaces it in step 4.
 - On the Pi: `journalctl --user -u ritititi -u soloist -f` — live logs.
 
 ## Upkeep

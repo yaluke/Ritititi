@@ -5,7 +5,7 @@
 Tick a step when it is complete and note the date. The first unticked step is the next thing to do.
 
 - [x] Step 1 — Project bootstrap (2026-12-01)
-- [ ] Step 2 — Mac toolchain
+- [x] Step 2 — Mac toolchain (2026-12-01; `make build` produces a 4 MB static aarch64 binary, not yet run on the Pi)
 - [ ] Step 3 — Manual spike on the Pi (results in `docs/SPIKE.md`)
 - [ ] Step 4 — Rust daemon
 - [ ] Step 5 — Units, updater, provisioning

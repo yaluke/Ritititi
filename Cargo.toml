@@ -1,0 +1,11 @@
+[package]
+name = "ritititi"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.105"
+futures-util = "0.3.34"
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "macros", "time", "net", "process", "signal", "sync"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
+zbus = { version = "6.6.0", default-features = false, features = ["object-manager", "proxy", "tokio"] }
