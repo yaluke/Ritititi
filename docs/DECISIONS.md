@@ -251,3 +251,13 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
   Never yet exercised by a real half-open link. On the evening it was written the HA100 was in a state
   where fresh `Connect()` calls also produced no sink until the receiver was power-cycled, so this rule
   would not have cured that; it only gets more attempts into the 30 s window.
+
+## Open questions after step 5
+
+7. **Give playback back, or stay paused, when the speaker never comes up?** Today the daemon sends
+   `deactivate` after `connect_timeout_s` (plan rule 2). During the evening tests this looked to the user
+   like "cannot switch to Ritititi" when the HA100 was not answering. The alternative offered on
+   2026-12-01, not decided: stay paused on Ritititi and keep trying. Ask the user before changing it.
+8. **Was another device holding the HA100** on the evening of 2026-12-01 (`SPIKE.md` "After the power
+   cycle")? Asked twice, not answered. If yes, any device paired with the HA100 can take it whenever
+   the Pi lets go, including after the idle release.

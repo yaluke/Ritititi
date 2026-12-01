@@ -64,6 +64,14 @@ by itself. Progress and open checks are in [`docs/PLAN.md`](docs/PLAN.md).
   installs it when no music is playing. If a build does expire, Soloist's service fails and the
   updater runs at once.
 
+## If it does not play
+
+- Ritititi takes about two minutes to appear in Spotify after the Pi is powered on.
+- If you pick Ritititi, it pauses, and after 30 s playback drops back to the phone: the speaker did
+  not come up. Check that it is on. If it is and this keeps happening, power-cycle the speaker (or
+  Bluetooth receiver); it can get into a state where it accepts the link but no audio.
+- `make logs` shows what the daemon is doing, one line per state change.
+
 ## Day to day
 
 | | |

@@ -22,14 +22,27 @@ Tick a step when it is complete and note the date. The first unticked step is th
       API-key prompt of `install.sh` have never run; and a swap to a genuinely newer build with rollback
       (only exercised on the Mac against fake builds).
 
-**Next thing to do:** nothing is blocking. Worth doing: make the journal persistent (root; see
-`docs/REFERENCE.md`), because the Pi hung once after the reboot test and the volatile journal left no
-evidence (`docs/SPIKE.md` "Reboot with everything enabled"). The half-open link rule (D24) is deployed
-but has not met a real case yet; watch the daemon log at the next reboot with the HA100 powered.
+**Where things stand (end of 2026-12-01):** all five steps are done and committed (last commit
+`81bc778` plus the notes written afterwards). The device works: pick "Ritititi" in Spotify and it plays
+to the HA100. Nothing is blocking. Open items, most useful first:
 
-All five steps are done. Other open items: the small glitch at resume, the 30–60 minute soak under
-Wi-Fi load, verification item 11, and Soloist taking about 2 minutes to start after boot (it waits for
-the clock). A reboot with the daemon enabled was done: the services come up by themselves.
+1. **Persistent journal.** The Pi hung once a few minutes after the reboot test and the volatile journal
+   left no evidence (`docs/SPIKE.md` "Reboot with everything enabled"). The user was given these commands
+   and has not said whether they were run; if they are, add the same to `deploy/install.sh`:
+   ```
+   sudo mkdir -p /etc/systemd/journald.conf.d
+   printf '[Journal]\nStorage=persistent\nSystemMaxUse=50M\n' | sudo tee /etc/systemd/journald.conf.d/50-ritititi.conf
+   sudo systemctl restart systemd-journald
+   ```
+2. **Half-open link rule (D24)** is deployed but has not met a real case. Watch the daemon log at the
+   next reboot with the HA100 powered.
+3. **Glitch at resume.** The user heard a small glitch when playback resumes after a reconnect and chose
+   to leave it for now. First thing to try: raise `SETTLE_MS` in `src/controller.rs` from 1 s to 2–3 s
+   and have the user listen.
+4. **Slow start after boot:** about 2 minutes, because `soloist.service` waits for clock sync and only
+   the third NTP pool server answered on both boots. Not investigated.
+5. **What to do when the speaker never comes up** (open question 7 in `DECISIONS.md`).
+6. Not done: the 30–60 minute soak under Wi-Fi load; verification item 11 (fresh SD image).
 
 Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`), `soloist.service` and
 `ritititi.service` are set up and enabled. Picking "Ritititi" in Spotify is all that is needed to play.

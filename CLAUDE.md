@@ -35,6 +35,11 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
   **Do not use `ritititi.local`**: the name stops resolving while Soloist runs and the command hangs.
   `sudo` on the Pi needs the user's password, so root commands are given to the user to run.
   Read-only inspection is fine; ask before changing anything on it.
+- The speaker is a TP-Link HA100 Bluetooth receiver (`<speaker-address>`) with speakers behind it. The Pi
+  only sees the receiver. If the link comes up but no audio sink ever appears, repeatedly, the receiver
+  is stuck: ask the user to power-cycle it (`docs/SPIKE.md`, "After the power cycle").
+- The Pi's journal is volatile: logs are lost at reboot or power cycle. Read them before the user
+  restarts the Pi.
 - These need the user's hands: flashing the SD card, generating the API key in the Spotify developer
   dashboard, putting the speaker in pairing mode, picking "Ritititi" in the Spotify app.
 - The development Mac is Apple Silicon with Homebrew. The Rust toolchain is installed in step 2.
@@ -75,5 +80,9 @@ alone. Nothing important may live only in chat history.
 
 - The user is an experienced embedded developer (Zephyr RTOS, C). Linux audio and Rust are less familiar
   ground; explain those where it matters.
+- The user is not always in the room with the speaker. Before a test whose result is something heard,
+  confirm they are listening; say what they should hear, then read the logs afterwards.
+- The user tests by doing things and then saying "check the logs"; answer from the journal with times.
+- "Update memory" means these repo files, not Claude's per-machine memory (decision D14).
 - The user watches token spend. Prefer doing work directly over spawning research agents; the research
   is already in `docs/REFERENCE.md`.
