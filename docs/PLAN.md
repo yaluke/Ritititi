@@ -12,7 +12,7 @@ Tick a step when it is complete and note the date. The first unticked step is th
       `docs/SPIKE.md` "Daemon on the Pi", decisions D20–D22).
       Hands-on checks with the user done the same evening (speaker unplugged mid-track, left off,
       picked while off, transfers to the phone and back): all behaved as designed.
-      Open: a small audible glitch at resume; reboot with the daemon enabled.
+      Open: a small audible glitch at resume.
 - [x] Step 5 — Units, updater, provisioning (2026-12-01). `deploy/soloist-update.sh`,
       `soloist-update.service`/`.timer`, `OnFailure=` in `soloist.service`, `deploy/install.sh`,
       `make install`, README setup guide; decision D23; results in `docs/SPIKE.md` "Step 5 on the Pi".
@@ -22,8 +22,14 @@ Tick a step when it is complete and note the date. The first unticked step is th
       API-key prompt of `install.sh` have never run; and a swap to a genuinely newer build with rollback
       (only exercised on the Mac against fake builds).
 
-All five steps are done. Open items, none blocking: the small glitch at resume, a reboot with the daemon
-enabled, the 30–60 minute soak under Wi-Fi load, verification item 11.
+**Next thing to do:** nothing is blocking. Worth doing: make the journal persistent (root; see
+`docs/REFERENCE.md`), because the Pi hung once after the reboot test and the volatile journal left no
+evidence (`docs/SPIKE.md` "Reboot with everything enabled"). The half-open link rule (D24) is deployed
+but has not met a real case yet; watch the daemon log at the next reboot with the HA100 powered.
+
+All five steps are done. Other open items: the small glitch at resume, the 30–60 minute soak under
+Wi-Fi load, verification item 11, and Soloist taking about 2 minutes to start after boot (it waits for
+the clock). A reboot with the daemon enabled was done: the services come up by themselves.
 
 Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`), `soloist.service` and
 `ritititi.service` are set up and enabled. Picking "Ritititi" in Spotify is all that is needed to play.

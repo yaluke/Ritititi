@@ -21,6 +21,10 @@ const CONNECT_RETRY_MS: Millis = 2_000;
 /// The sink must have existed this long before we resume, so WirePlumber has
 /// moved the stream from the dummy sink to the speaker.
 const SETTLE_MS: Millis = 1_000;
+/// A Bluetooth link that has been up this long without its sink is half-open
+/// (A2DP never came up) and is dropped so that a fresh `Connect()` can fix it.
+/// The sink normally follows the link within a second or two.
+const SINK_GRACE_MS: Millis = 8_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -75,6 +79,8 @@ pub struct Controller {
     /// False until the first `Speaker` event; nothing is decided before that.
     speaker_known: bool,
     bt_connected: bool,
+    /// Since when the Bluetooth link has been up.
+    link_since: Option<Millis>,
     sink_since: Option<Millis>,
 
     // Memory.
@@ -100,6 +106,7 @@ impl Controller {
             status: Status::Idle,
             speaker_known: false,
             bt_connected: false,
+            link_since: None,
             sink_since: None,
             attempt_deadline: None,
             next_connect_at: 0,
@@ -176,8 +183,15 @@ impl Controller {
             self.attempt_deadline = None;
             self.paused_by_us = false;
             self.gave_up = true;
-        } else if !self.bt_connected && !self.connect_in_flight && now >= self.next_connect_at {
-            // Connected without a sink means A2DP is still coming up: just wait.
+        } else if self.bt_connected {
+            // Link up, no sink: A2DP is still coming up, so wait. If that takes too long the
+            // link is half-open (seen after a Pi reboot, when the speaker reconnected by
+            // itself and A2DP setup timed out); drop it and the branch below starts afresh.
+            if !self.connect_in_flight && self.link_since.is_some_and(|t| now - t >= SINK_GRACE_MS) {
+                out.push(Action::Disconnect);
+                self.link_since = Some(now); // one Disconnect per grace period
+            }
+        } else if !self.connect_in_flight && now >= self.next_connect_at {
             out.push(Action::Connect);
             self.connect_in_flight = true;
         }
@@ -204,6 +218,7 @@ impl Controller {
             Event::Speaker { connected, sink } => {
                 self.speaker_known = true;
                 self.bt_connected = connected;
+                self.link_since = connected.then(|| self.link_since.unwrap_or(now));
                 self.sink_since = sink.then(|| self.sink_since.unwrap_or(now));
             }
             Event::ConnectDone => {
@@ -407,6 +422,43 @@ mod tests {
         assert_eq!(c.step(50, SPEAKER_READY), []);
         assert_eq!(c.step(200, PAUSED), []);
         assert_eq!(c.step(1_050, Event::Tick), [Play]);
+    }
+
+    #[test]
+    fn half_open_link_is_dropped_and_reconnected() {
+        const LINK_ONLY: Event = Event::Speaker { connected: true, sink: false };
+        // The speaker reconnected by itself long ago but A2DP never came up.
+        let mut c = controller();
+        c.step(0, LINK_ONLY);
+        c.step(0, LOGGED_IN);
+        c.step(0, PLAYING);
+        assert_eq!(c.step(20_000, ACTIVE), [Pause, Disconnect]);
+        assert_eq!(c.step(20_100, PAUSED), []);
+        assert_eq!(c.step(20_500, Event::Tick), [], "one Disconnect, not one per tick");
+        assert_eq!(c.step(21_000, NO_SPEAKER), [Connect]);
+        assert_eq!(c.step(25_000, Event::ConnectDone), []);
+        assert_eq!(c.step(25_000, LINK_ONLY), []);
+        assert_eq!(c.step(25_500, SPEAKER_READY), []);
+        assert_eq!(c.step(26_500, Event::Tick), [Play]);
+    }
+
+    #[test]
+    fn a_fresh_link_gets_time_to_bring_its_sink_up() {
+        const LINK_ONLY: Event = Event::Speaker { connected: true, sink: false };
+        let mut c = controller();
+        c.step(0, NO_SPEAKER);
+        c.step(0, LOGGED_IN);
+        c.step(0, PLAYING);
+        c.step(10_000, LINK_ONLY);
+        assert_eq!(c.step(11_000, ACTIVE), [Pause]);
+        assert_eq!(c.step(11_100, PAUSED), []);
+        assert_eq!(c.step(17_900, Event::Tick), []);
+        assert_eq!(c.step(18_000, Event::Tick), [Disconnect]);
+        // Our own Connect() still in flight with the link already up is left alone.
+        let mut c = controller();
+        holding(&mut c);
+        c.step(1_000, LINK_ONLY);
+        assert_eq!(c.step(12_000, Event::Tick), []);
     }
 
     #[test]

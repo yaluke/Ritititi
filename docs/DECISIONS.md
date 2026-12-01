@@ -235,3 +235,19 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
   and starts the daemon. Without a paired speaker the daemon is not started.
 - **Rejected:** driving provisioning from the Mac over SSH step by step (sudo needs a terminal anyway);
   pairing inside the script (not in the MVP).
+
+### D24. A link without a sink is dropped after 8 s (changes D21)
+
+- **Observed after a reboot** (`SPIKE.md`): the HA100 reconnected by itself, BlueZ reported
+  `Connected`, A2DP setup timed out and no sink ever appeared. D21's rule "connected but no sink just
+  waits for the window" then holds playback paused until the window expires.
+- **Choice:** while playback is wanted, a link that has been up for `SINK_GRACE_MS` = 8 s with no sink
+  gets `Disconnect()`; once the poll sees the link down, the usual `Connect()` follows. Not while our own
+  `Connect()` is still in flight. A fresh `Connect()` from our side has produced a sink within 0.5 s in
+  every test so far.
+- **Rejected for now:** calling `Connect()` on the half-open link (may well work and would be faster,
+  but is untested; disconnect-then-connect is the path already known to work).
+- Status: unit-tested and deployed on 2026-12-01 at 22:48 (daemon restarted while playing, no pause).
+  Never yet exercised by a real half-open link. On the evening it was written the HA100 was in a state
+  where fresh `Connect()` calls also produced no sink until the receiver was power-cycled, so this rule
+  would not have cured that; it only gets more attempts into the 30 s window.

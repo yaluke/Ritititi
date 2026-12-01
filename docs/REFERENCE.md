@@ -239,6 +239,10 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
 - Wi-Fi power save: `nmcli connection modify <con> 802-11-wireless.powersave 2`; check with
   `iw dev wlan0 get power_save`. Observed: `nmcli -g 802-11-wireless.powersave connection show <con>`
   then prints `disable`, not `2`. The image's Wi-Fi connection is named `netplan-wlan0-<SSID>`.
+- Observed on the Pi: **the systemd journal is volatile** (`Storage=volatile` in
+  `/usr/lib/systemd/journald.conf.d/40-rpi-volatile-storage.conf`): logs do not survive a reboot or
+  power cycle, and `journalctl --user` finds nothing. To keep them, root must add a drop-in in
+  `/etc/systemd/journald.conf.d/` with `Storage=persistent` (and a size cap such as `SystemMaxUse=50M`).
 - Observed on the Pi: `/tmp` is a 208 MB tmpfs (RAM); `curl` 8.14.1 (has `--etag-compare`,
   `--retry-all-errors`); GNU tar 1.35; systemd 257; `bluetoothctl devices Paired` prints
   `Device <MAC> <name>`; a normal user's `PATH` has no `/usr/sbin` (rfkill state is read from

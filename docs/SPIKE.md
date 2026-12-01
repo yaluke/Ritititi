@@ -291,6 +291,65 @@ Files added on the Pi: `~/.local/share/ritititi/soloist.stamp`, `~/.local/share/
 `~/.config/systemd/user/soloist-update.{service,timer}`, `~/ritititi-install/` (copy of `deploy/` plus
 the binary, left by `make install`; safe to delete).
 
+## Reboot with everything enabled (2026-12-01, about 22:29)
+
+The user ran `sudo reboot` and picked "Ritititi" on the phone soon after.
+
+- `pipewire`, `wireplumber`, `soloist-update.timer` active 40 s after boot; no failed units;
+  Wi-Fi power save off; Bluetooth powered; RAM 258 MB available.
+- **Soloist started only when the clock synchronised**, at 22:31:34, 1 s after timesyncd's "Initial clock
+  synchronization" (the third NTP pool server answered). Wi-Fi had been up since 22:29:22 by the
+  pre-sync clock; the clock was stepped at sync, so the real wait is not known exactly but was more
+  than a minute. `ritititi.service` is ordered `After=soloist.service`, so it also started at 22:31:35.
+  Soloist restored its session and was logged in 1.5 s after starting.
+- The first updater run after boot was scheduled 20 min out: `RandomizedDelaySec=30min` also applies
+  to the `OnStartupSec=3min` trigger.
+- **Bug found: half-open Bluetooth link.** At 22:31:40 the HA100 reconnected by itself
+  (`Device1.Connected` true, no `Connect()` from us), but no sink appeared; bluetoothd logged
+  `avdtp.c:cancel_request() Discover: Connection timed out (110)` 6 s later. The daemon, as written
+  then, only waits when the link is up without a sink. The user became active at 22:31:41 and pressed
+  play three times; each time the daemon paused again ("speaker not ready"). At 22:32:10 the state was
+  still `connected, no sink`, stream on "Dummy Output", paused. (At 22:19:52 the same self-reconnect had
+  produced a sink within 1 s, so this is intermittent.)
+- Fix in the source (decision D24, unit-tested, **not yet deployed or tried on the device**): a link
+  that is up for 8 s without a sink is disconnected, and the normal `Connect()` path then brings it up.
+- **Right after that the Pi stopped answering** ping and SSH at 192.168.1.122 (22:33 onwards; the Mac
+  still had its ARP entry). The user power-cycled it at about 22:34.
+- **The cause cannot be determined: the journal is volatile.** Raspberry Pi OS ships
+  `/usr/lib/systemd/journald.conf.d/40-rpi-volatile-storage.conf` with `Storage=volatile`, so
+  `journalctl -b -1` has nothing and the logs of the hung boot are gone. Seen once; it followed the
+  half-open Bluetooth link by a minute or two, which may or may not be related (shared radio).
+- **Boot after the power cycle (22:34:20):** all units active, none failed, `vcgencmd get_throttled` =
+  `0x0`, Soloist logged in, daemon connected to it, speaker not connected (the HA100 did not reconnect
+  by itself this time), nothing wrong in the kernel log. Again Soloist started 1 s after the clock
+  synchronised, and again it was the third pool server (`2.debian.pool.ntp.org`) that answered, about
+  1.5–2 minutes after boot. So after a boot, Ritititi takes roughly 2 minutes to appear in Spotify.
+
+### After the power cycle: the HA100's audio channel does not come up (22:37–22:39; cured by restarting the HA100)
+
+- The user reported "cannot switch to Ritititi". The Pi was up and Soloist did become the active device
+  (22:37:49 and 22:38:16); each time the daemon paused, could not get a sink within 30 s, and
+  deactivated. From the phone that looks like the switch failing.
+- Every attempt, including the daemon's own fresh `Connect()` calls, ended with the link up
+  (`Connected: yes`) and no sink. bluetoothd: `avdtp.c:cancel_request() Discover: Connection timed out
+  (110)` five times, `avdtp_connect_cb() connect to <speaker-address>: Connection reset by peer (104)`
+  twice, and one `Connect()` error `org.bluez.Error.Failed: br-connection-unknown`.
+  **So a fresh `Connect()` does not always cure the half-open state; D24's premise is unproven.**
+- Ruled out: the Pi's Bluetooth address (controller is `B8:27:EB:…`, the real one; the kernel line
+  "Using default device address (43:43:a1:12:1f:ac)" is printed at every boot before the address is
+  set), the bond (`Paired`, `Bonded`, `Trusted` all yes), the WirePlumber endpoint (`A2DPSource/sbc`
+  registered at 22:34:50), Wi-Fi (−46 dBm, 65 Mbit/s), memory (236 MB available).
+- Working theory, **not confirmed**: the HA100 does not answer A2DP signalling because it is held by
+  another source. It worked all evening until the Pi's first reboot; while the Pi was down the HA100 was
+  free, and a phone or computer that was paired with it earlier may have connected to it. To check:
+  that device's Bluetooth settings, or power-cycle the HA100 with other paired devices' Bluetooth off.
+- **Resolved by power-cycling the HA100** (the user, about 22:42). It reconnected to the Pi by itself at
+  22:42:42 and the sink was there 1 s later; the user picked Ritititi at 22:43:42 and it played at once,
+  stream linked to `TP-Link_Music`. Nothing was changed on the Pi. So the fault was in the HA100's
+  state, starting around the Pi's first reboot; whether another device was holding it is not known.
+  Practical rule: **link up but no sink, repeatedly → power-cycle the receiver.** The daemon cannot fix
+  this state; it ends each attempt by giving playback back after 30 s.
+
 ## Not done yet
 
 - With the daemon: reboot with `ritititi.service` enabled; the cause of the small glitch at resume.
