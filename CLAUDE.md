@@ -38,6 +38,11 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
 - The speaker is a TP-Link HA100 Bluetooth receiver (`<speaker-address>`) with speakers behind it. The Pi
   only sees the receiver. If the link comes up but no audio sink ever appears, repeatedly, the receiver
   is stuck: ask the user to power-cycle it (`docs/SPIKE.md`, "After the power cycle").
+- A display was **ordered on 2026-12-02 and is not delivered or connected yet**: a Waveshare
+  RGB-Matrix-P3-64x64 HUB75 LED panel (SKU 22100) on an Adafruit RGB Matrix Bonnet (3211), decision D25.
+  Write no display code until the user says it has arrived; then follow step 6 in `docs/PLAN.md`.
+  Facts are in `docs/REFERENCE.md` section 7. The Pi's 40-pin header is soldered. No fixed 5 V supply
+  was bought: the user runs the panel from a lab power supply until its real draw is known.
 - The Pi's journal is volatile: logs are lost at reboot or power cycle. Read them before the user
   restarts the Pi.
 - These need the user's hands: flashing the SD card, generating the API key in the Spotify developer
@@ -80,6 +85,8 @@ alone. Nothing important may live only in chat history.
 
 - The user is an experienced embedded developer (Zephyr RTOS, C). Linux audio and Rust are less familiar
   ground; explain those where it matters.
+- Soldering is not a problem for the user (said 2026-12-02), and they have a lab power supply. Do not
+  count a soldering step as a cost or a reason to choose different hardware.
 - The user is not always in the room with the speaker. Before a test whose result is something heard,
   confirm they are listening; say what they should hear, then read the logs afterwards.
 - The user tests by doing things and then saying "check the logs"; answer from the journal with times.

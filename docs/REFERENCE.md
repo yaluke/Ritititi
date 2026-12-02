@@ -316,3 +316,167 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
 - Coexistence discussion: https://github.com/RPi-Distro/firmware-nonfree/issues/33
 - `config.txt`: https://www.raspberrypi.com/documentation/computers/config_txt.html
 - cargo-zigbuild: https://github.com/rust-cross/cargo-zigbuild
+
+## 7. Display: 64×64 HUB75 LED matrix (researched 2026-12-02)
+
+Nothing in this section has been tried on our hardware yet. Bench results go to `SPIKE.md`.
+Decision and open questions: `DECISIONS.md` D25. Tags as above; **[M]** marks a fact recalled from
+memory and not checked on 2026-12-02.
+
+### Panel: Waveshare RGB-Matrix-P3-64x64 (SKU 22100) [V unless tagged]
+
+- 64×64 = 4096 pixels, 3 mm pitch, 192×192 mm, viewing angle ≥160°, pixel 1R1G1B, "1/32 scan",
+  "synchronous control", interface "HUB75" (input and output headers, chainable).
+- Supply 5 V / 4 A through a VH4 socket, power ≤20 W. "Do not connect any other voltage."
+- Not stated by Waveshare: LED package, driver IC, brightness, refresh rate, logic level, and the
+  16-pin pinout in text (it is only in a diagram image). So **which connector pin carries address E is
+  unknown** until tried.
+- [3P] A DFRobot 3 mm 64×64 panel lists "2121" LEDs (2.1 mm). [I] Expect a lit dot of about 2 mm in a
+  3 mm cell; a diffuser sheet in front is what would make a pixel fill its cell.
+- Waveshare's Pi page covers the Pi 4B and Pi 5 only, wired with jumper cables (2 × 8-pin cables in
+  the box), Raspberry Pi OS Bullseye, a build of hzeller's library. The Zero 2 W is not mentioned.
+  Their Pi 4 demo flags: `--led-rows=64 --led-cols=64 --led-chain=1 --led-slowdown-gpio=4
+  --led-no-hardware-pulse`. Their page names "RGB-Matrix-P4-64x64" as the included part, which looks
+  like a copy error.
+- Waveshare hints: swapped red/blue → `--led-rgb-sequence`; flicker → `--led-pwm-dither-bits=0`;
+  "for long-term use, start brightness at 30–60".
+- [3P] Kamami's listing of the sibling P2.5 panel gives the box contents as panel, 16-pin 30 cm ribbon,
+  power cable, screws. No power supply is included.
+- Siblings: P2 (128 mm, 5 V / 3 A, SKU 23706; GOB-coated 33838), P2.5 (160 mm, 23708), flexible P3
+  (23710). Waveshare has no 4 mm 64×64; its P4 is 64×32 (256×128 mm, 1/16 scan).
+
+### HUB75 interface
+
+- 16-pin 2×8 header: R1 G1 B1 (upper half), R2 G2 B2 (lower half), row address A B C D E, CLK,
+  LAT (strobe), OE (active low), GND. [V, hzeller `wiring.md`]
+- "64x64 matrixes typically come in two kinds: with 5 address lines (A, B, C, D, E), or (A, B)". The
+  five-line kind is the default row address type. [V, hzeller README]
+- [I] The panel is shift registers with no frame memory: the host shifts in 64 bits per colour line
+  for a row pair, latches, pulses OE, and repeats for 32 row pairs, hundreds of times a second. Colour
+  depth comes from the OE pulse lengths, so timing jitter in the host shows as flicker.
+- Level: "The RPi only has 3.3V logic output level, but many displays operated at 5V interprets these
+  logic levels fine"; panels whose input buffers read 74HC245 (not HCT/AHCT) need a level shifter;
+  "it is always a good idea to use the level shifters". [V, hzeller]
+- Some panels show nothing until a chip init sequence is sent: panel type `FM6126A` or `FM6127`. [V]
+- Power: "plan for ~3.5 Ampere per 32x32 panel"; "the quality of the output quickly gets erratic when
+  voltage drops below 4.5V". [V, hzeller `wiring.md`]
+
+### Adapter: Adafruit RGB Matrix Bonnet (product 3211) [V, Adafruit learn guide]
+
+- Plugs onto the 2×20 header; on Zero-class boards "you may need to solder a header on the Pi board".
+  One panel chain. "All these pins go thru a 74AHCT245 level shifter."
+- Pins (library mapping `adafruit-hat`):
+
+  | Signal | OE | CLK | LAT | A | B | C | D | E | R1 | G1 | B1 | R2 | G2 | B2 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | BCM GPIO | 4 | 17 | 21 | 22 | 26 | 27 | 20 | 24 | 5 | 13 | 6 | 12 | 16 | 23 |
+
+  `adafruit-hat-pwm` is the same with OE on GPIO18.
+- Free pins: "SCL, SDA, RX, TX, #25, MOSI, MISO, SCLK, CE0, CE1, #19"; GPIO18 is free only without the
+  PWM mod; GPIO24 is taken by E on a 64-row panel.
+- **Address E (needed for 64 rows):** solder a blob on the bottom jumper so the middle pad is
+  "shorted to **8**" for Adafruit's panels; for others "you might need to use 16 instead, check the
+  datasheet".
+- **"Quality" mod:** a jumper wire between GPIO4 and GPIO18, then mapping `adafruit-hat-pwm`. It uses
+  the hardware pulse; on-board sound must be off (`snd_bcm2835` blacklisted). Without it
+  ("convenience"): "There's an occasional bit of flicker."
+- **Power.** DC jack → MAX4866 protection ("makes sure the voltage is not higher than 5.8V"; a 9 V,
+  12 V or reverse-polarity plug "will not damage the bonnet, Pi and panels"; "does not protect against
+  extreme damage") → terminal block "for the power output" to the panel. Green LED = 5 V good.
+  - The guide's pinouts page says in one paragraph: "The driving Raspberry Pi must be powered
+    separately, from the Pi's microUSB port, but we do have a 1A diode on board that will automatically
+    power the Pi if/when the voltage drops. So if you want, just plug in the 5V wall adapter into the
+    bonnet and it will automagically power up the Pi too!" The schematic is an image and was not read.
+  - [I] So one 5 V supply in the jack should run panel and Pi; the diode drop may put the Pi near its
+    undervoltage limit when the panel is bright. Whether jack and Pi micro-USB may both be connected is
+    not stated; [I] the diode should make it safe.
+  - Sizing: "5V 2A at a minimum"; "pick up a 5V 4A power supply"; worst case "multiply the width of
+    all the chained matrices * 0.12 Amps" (= 7.68 A for 64 wide, all white, full brightness; Waveshare
+    rates the panel at 4 A).
+  - Jack size is not stated. [M] Adafruit's own 5 V 4 A supply is 5.5/2.1 mm, centre positive.
+- Adafruit names the Zero, Zero W/WH, A+, B+, Pi 2, 3 and 4 (not the Zero 2 W) and says the examples
+  must run with `sudo`.
+- Not chosen: the Triple LED Matrix Bonnet (product 6358). Slide switch for E, no soldering, the
+  library's `regular` pinout with hardware pulse, but it uses every GPIO 2–27 and has no power input.
+
+### Driver library: hzeller/rpi-rgb-led-matrix (C++) [V unless tagged]
+
+- Supports "the Pi Zero, Raspberry Pi 2,3,4 and 5 with 40 pins"; "Rpi3 / Rpi3a / Rpi0 2wl will work
+  for most displays". Bindings: C, Python, C#; a third-party Rust binding (`rpi-led-matrix`, wraps the
+  C++ library, so not usable in our musl build).
+- Must start as root ("it needs to access some low-level hardware at initialization time"), then
+  drops privileges.
+- On-board sound must be off: `dtparam=audio=off` in `/boot/firmware/config.txt` and
+  `blacklist snd_bcm2835`; "The library actually exits if it finds this module to be loaded." Sound
+  and the library share "the same internal hardware sub-system". "External USB sound adapters work";
+  Bluetooth audio is not mentioned.
+- "By default, refresh rate limiting uses busy waiting, which is CPU intensive". Flicker below about
+  100 Hz; typical refresh is "in the hundreds of Hertz".
+- Its tuning list includes `apt-get remove bluez bluez-firmware pi-bluetooth …`. **Do not follow
+  that here**; it is why coexistence with our Bluetooth audio is an open question.
+- `regular` mapping, for reference (also the Triple Bonnet's): OE 18, CLK 17, LAT 4, A 22, B 23, C 24,
+  D 25, E 15, R1 11, G1 27, B1 7, R2 8, G2 9, B2 10.
+- [3P] A forum user needed `--led-slowdown-gpio` 3–4 on a Zero 2 W. [3P] Another reports the Zero 2 W
+  real-time-kernel image crashing with a 64×64 demo while the sound driver was still loaded.
+
+### Pure-Rust driver: crate `rpi-led-panel` 0.10.0 [V, source on `main` read 2026-12-02]
+
+- A Rust rewrite of the hzeller library. README: "Use this if you want something that is easy to
+  integrate into your Rust project but don't mind it being mostly untested." Released 2026-11-07, last
+  commit 2026-11-14, 49 stars, no open issues. **Licence GPL-3.0.**
+- Dependencies: `argh`, `memmap2`, `thread-priority`, `libc`, `strum`, `log`, optional
+  `embedded-graphics` (default feature `drawing`). No build script. [I] Fits the static musl build;
+  transitive dependencies were not audited.
+- Chips: `BCM2708` (Pi 0/1), `BCM2709` (Pi 2/3), `BCM2711` (Pi 4). Detected from `/proc/cpuinfo`,
+  then `/proc/device-tree/compatible`; `brcm,bcm2710` maps to `BCM2709`, so [I] the Zero 2 W is
+  covered. Nobody reports running it on one. No Pi 5.
+- Mappings: `AdafruitHat`, `AdafruitHatPwm`, `Regular`, `RegularPi1`, `Classic`, `ClassicPi1`, with the
+  same pins as the tables above. Row setter `Direct` (default) drives A–E. Panel types `FM6126`,
+  `FM6127` (default none).
+- Opens `/dev/mem`, so it needs root; then drops to `daemon:daemon` unless `no_drop_privs`.
+- OE on GPIO18 or 12 uses the hardware PWM and clock manager, and then start-up fails with
+  `SoundModuleLoaded` while `snd_bcm2835` is loaded. OE on GPIO4 (`AdafruitHat`) uses a software pulse
+  and has no such check. It also refuses GPIO4 while `w1_gpio` is loaded.
+- The refresh thread is pinned to the last core (core 3), asks for `SCHED_FIFO` at maximum priority,
+  writes `sched_rt_runtime_us` = 999000, sets that core's governor to `performance`, and busy-waits
+  for short delays. It only suggests `isolcpus=3` in a log line.
+- `RGBMatrixConfig` defaults: `rows` 64, `cols` 64, `refresh_rate` 120, `pwm_bits` 11,
+  `pwm_lsb_nanoseconds` 130, `slowdown` auto (1 on BCM2709), `led_brightness` 100, `hardware_mapping`
+  `Regular` (ours must be set to `AdafruitHat` or `AdafruitHatPwm`).
+- Use: `let (mut matrix, mut canvas) = RGBMatrix::new(config)?;` then draw with `canvas.set_pixel(x, y,
+  r, g, b)` and swap with `canvas = matrix.update_on_vsync(canvas)?;`.
+
+### Options looked at and not taken
+
+- Pimoroni Interstate 75 W (RP2350): a HUB75 driver board (PIO and DMA, USB-C, supports 64×64) that
+  would let a microcontroller do the refresh. The user reports it deprecated and not purchasable
+  (2026-12-02).
+- No upstream Zephyr HUB75 driver turned up in a search; [I] Zephyr on a companion MCU would mean
+  writing one.
+- Divoom Pixoo-64: finished 64×64 product, 262×261 mm, Wi-Fi 2.4 GHz only, community-documented local
+  HTTP API (`Draw/SendHttpGif`), about €142.
+
+### Where to buy (Poland, as seen 2026-12-02)
+
+Prices come from search-result snapshots; Kamami refuses automated page reads, so stock was not read.
+
+- Kamami: panel 22100 149.00–151.02 zł gross; bonnet 3211 74.42 zł net (about 91.50 zł gross);
+  P2.5 64×64 98–139 zł (snapshots disagree); P2 64×64 about 131.70 zł.
+- Botland: its 64×64 panel and Interstate 75 pages lead to "withdrawn products".
+- Elsewhere: panel 22100 €30.50 (Opencircuit), £28.80 (The Pi Hut); Waveshare direct P2.5 $25.99.
+
+### Sources
+
+- Waveshare: https://docs.waveshare.com/RGB-Matrix-Px-64x64 · …/RGB-Matrix-Px-64x64/Raspberry-Pi
+- Adafruit bonnet: https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi (pages
+  `overview`, `pinouts`, `downloads`) · https://www.adafruit.com/product/3211 · PCB files, not read:
+  https://github.com/adafruit/Adafruit-RGB-Matrix-Bonnet-PCB
+- Adafruit Triple bonnet: https://learn.adafruit.com/adafruit-triple-led-matrix-bonnet-for-raspberry-pi-with-hub75
+- hzeller: https://github.com/hzeller/rpi-rgb-led-matrix (`README.md`, `wiring.md`, `adapter/README.md`)
+- Forum reports: https://rpi-rgb-led-matrix.discourse.group/t/works-on-zero-but-not-on-zero-2-w/871 ·
+  …/t/crashing-rt-kernel-for-pizero2w-confirmation-help-requested/1218
+- `rpi-led-panel`: https://github.com/EmbersArc/rpi_led_panel · https://lib.rs/crates/rpi-led-panel
+- Kamami: https://kamami.pl/en/matrix/1180620-rgb-matrix-p3-64x64-rgb-64x64-led-matrix-display-3mm.html ·
+  https://kamami.pl/en/matryce-led/587206-rgb-matrix-bonnet-matrix-display-extension-module-for-raspberry-pi-adafruit-3211-5906623430079.html
+- Interstate 75 W: https://www.cnx-software.com/2025/02/06/pimoroni-interstate-75-w-rp2350-board-is-designed-for-hub75-led-matrix-panels/
+- Pixoo-64: https://divoom.com/products/pixoo-64 · https://divoom.com/blogs/app-guide/pixoo-64-api-beginner-guide

@@ -21,6 +21,9 @@ Tick a step when it is complete and note the date. The first unticked step is th
       Not verified: item 11 (fresh SD image + `install.sh`; needs a re-flash), so the root steps and the
       API-key prompt of `install.sh` have never run; and a swap to a genuinely newer build with rollback
       (only exercised on the Mac against fake builds).
+- [ ] Step 6 — Display spike. **Waiting for delivery.** The 64×64 LED panel and its bonnet were ordered
+      on 2026-12-02 (decision D25; facts in `docs/REFERENCE.md` section 7). Nothing is implemented, by
+      the user's instruction. Do not start until the user says the hardware has arrived.
 
 **Where things stand (end of 2026-12-01):** all five steps are done and committed (last commit
 `81bc778` plus the notes written afterwards). The device works: pick "Ritititi" in Spotify and it plays
@@ -43,6 +46,10 @@ to the HA100. Nothing is blocking. Open items, most useful first:
    the third NTP pool server answered on both boots. Not investigated.
 5. **What to do when the speaker never comes up** (open question 7 in `DECISIONS.md`).
 6. Not done: the 30–60 minute soak under Wi-Fi load; verification item 11 (fresh SD image).
+
+**Added 2026-12-02:** the user asked for a display. A Waveshare 64×64 HUB75 panel and an Adafruit RGB
+Matrix Bonnet were researched and ordered (D25). No code or Pi change was made. The open items above are
+unchanged and can be worked on while the hardware is in the post.
 
 Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`), `soloist.service` and
 `ritititi.service` are set up and enabled. Picking "Ritititi" in Spotify is all that is needed to play.
@@ -81,7 +88,8 @@ Decisions agreed with the user:
 Prerequisite: a Spotify **Premium** account to generate the Soloist API key.
 
 Not in this MVP: display, speaker picker, visualisations, video, pairing from our own CLI, optional
-Zephyr companion MCU for LEDs/buttons.
+Zephyr companion MCU for LEDs/buttons. (The MVP is done. Since 2026-12-02 the display is planned as
+step 6; the other items stay out until the user asks.)
 
 ## Architecture
 
@@ -283,6 +291,40 @@ loopback sink), whether pause/play gating is needed, volume approach, whether av
   `RestartPreventExitStatus=10`. Soloist binary in a user-writable directory.
 - `soloist-update.timer`: weekly, `Persistent=true`, plus a run at boot (builds expire after 90 days).
 - `install.sh` transcribed from the step 3 commands; `README.md` becomes the setup guide.
+
+### Step 6 — Display spike (after the hardware arrives; no display code before it)
+
+Hardware: Waveshare RGB-Matrix-P3-64x64 (SKU 22100) on an Adafruit RGB Matrix Bonnet (3211), decision
+D25. Read `docs/REFERENCE.md` section 7 first. The goal is to answer open questions 9–16 in
+`DECISIONS.md` with a throwaway test program, record the results in `SPIKE.md`, and only then decide
+how the display is built into the project (a new decision).
+
+Needs the user's hands:
+
+- The Pi Zero 2 W's 40-pin header is already soldered. Soldering is no obstacle for the user.
+- On the bonnet, bridge the address E jumper: middle pad to "8" (to "16" if the picture is wrong).
+- Connect the ribbon to the panel's input header and the panel's power cable to the bonnet's terminal
+  block (check polarity).
+- Power: no fixed supply was bought. The user feeds 5 V from a **lab power supply** with a current
+  limit, which also gives the panel's real draw (question 14). A fixed supply is chosen afterwards.
+- Keep the Pi's own USB supply for the first power-up; test the single supply afterwards.
+
+Order of work:
+
+1. **First light.** A test pattern from a small separate binary, not the daemon. Try the pure-Rust
+   crate `rpi-led-panel` first with the `AdafruitHat` mapping: it needs no `config.txt` change. It
+   must run as root, so the user starts it (`sudo` on the Pi needs their password). If it does not
+   work on the Zero 2 W, fall back to hzeller's C++ demo built on the Pi (ask before installing a
+   compiler there). Answers questions 9, 10, 11.
+2. **Flicker.** The user looks at the panel. If it flickers, the GPIO4–GPIO18 wire on the bonnet, the
+   `AdafruitHatPwm` mapping and `dtparam=audio=off` (root, reboot; read the journal first). Question 12.
+3. **Together with audio.** Play through Ritititi with the pattern running, the user listening, then
+   read the logs. Try `isolcpus=3` only if needed. Question 13.
+4. **Power.** Single supply through the bonnet, `vcgencmd get_throttled`, brightness cap. Question 14.
+5. Ask the user about the licence (question 15) and what the display shows first (question 16).
+6. Write the results to `SPIKE.md`, the design to `DECISIONS.md`, and plan the implementation.
+
+Every change on the Pi is asked for first, as in the hardware rules of `CLAUDE.md`.
 
 ## Risks and fallbacks
 

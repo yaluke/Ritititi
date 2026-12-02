@@ -261,3 +261,49 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
 8. **Was another device holding the HA100** on the evening of 2026-12-01 (`SPIKE.md` "After the power
    cycle")? Asked twice, not answered. If yes, any device paired with the HA100 can take it whenever
    the Pi lets go, including after the idle release.
+
+## 2026-12-02 — display
+
+### D25. Display: Waveshare 64×64 HUB75 panel on an Adafruit RGB Matrix Bonnet, driven from the Pi's GPIO
+
+- **Request (user):** "low res (64x64 pixels) display with big RGB leds (from 2x2 mm to 4x4 mm)".
+- **Choice:** Waveshare RGB-Matrix-P3-64x64 (SKU 22100; 3 mm pitch, 192×192 mm) on an Adafruit RGB
+  Matrix Bonnet (product 3211) plugged onto the Pi Zero 2 W. **Ordered by the user on 2026-12-02.**
+  Facts and sources: `REFERENCE.md` section 7.
+- **Why this set:** it is what the user found purchasable. Claude had recommended a companion
+  microcontroller (Pimoroni Interstate 75 W) to keep the refresh timing off the Pi; the user reported
+  that board deprecated and not purchasable.
+- **Power:** planned as one 5 V supply of 4 A or more in the bonnet's DC jack, feeding the panel and,
+  through the bonnet's 1 A diode, the Pi. The Pi's existing USB supply is the fallback.
+  **No supply was ordered:** the user powers the panel from a lab power supply until the real
+  parameters are confirmed (question 14), then picks a fixed one. The Zero 2 W already has its 40-pin
+  header soldered (user, 2026-12-02).
+- **Costs accepted, all untested here:** the driver must start as root (`/dev/mem`), so the display
+  will be a second, root-started service next to the unprivileged `ritititi.service`; a refresh thread
+  busy-waits at real-time priority on one core; the bonnet needs a solder bridge for address E and,
+  for flicker-free output, a GPIO4–GPIO18 wire plus `dtparam=audio=off`.
+- **Software is not chosen yet.** Candidates: the pure-Rust crate `rpi-led-panel` (fits the musl build;
+  GPL-3.0; "mostly untested"), or hzeller's C++ library built on the Pi as a separate process.
+- **Rejected or parked:**
+  - Companion MCU: board not purchasable. Stays the fallback if display refresh and Bluetooth audio
+    cannot share the Pi; other boards were not researched. D1's "Zephyr may return as a companion
+    microcontroller for a display" is not ruled out by this.
+  - Adafruit Triple LED Matrix Bonnet (6358): uses every GPIO and has no power input.
+  - Divoom Pixoo-64: frames would travel over the Pi's shared 2.4 GHz radio; closed firmware.
+  - Other pitches: P2 and P2.5 exist at Kamami; no single 4 mm 64×64 panel was found.
+- **Nothing is implemented.** The user's words: "don't implement anything yet - let's wait for
+  delivery". Next is `PLAN.md` step 6.
+
+## Open questions for the display (step 6)
+
+9. **Address E jumper** on the bonnet: pad "8" or "16" for the Waveshare panel? Try "8" first.
+10. Does the panel need an `FM6126`/`FM6127` init sequence?
+11. Does `rpi-led-panel` work on the Zero 2 W? At what slowdown and refresh rate?
+12. Is the GPIO4–GPIO18 wire needed? The user judges flicker by eye.
+13. **Do display refresh and Bluetooth audio disturb each other?** Is `isolcpus=3` needed?
+14. Does one 5 V supply through the bonnet keep the Pi out of undervoltage (`vcgencmd get_throttled`)?
+    What does the panel draw at the chosen brightness?
+15. Is GPL-3.0 acceptable for the daemon, or should the display be a separate binary? The repo has no
+    licence file. Ask the user.
+16. **What does the display show first:** cover art, track text, a visualisation, the speaker picker
+    (D3)? Asked on 2026-12-02, not answered.
