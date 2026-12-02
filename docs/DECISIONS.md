@@ -307,3 +307,22 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
     licence file. Ask the user.
 16. **What does the display show first:** cover art, track text, a visualisation, the speaker picker
     (D3)? Asked on 2026-12-02, not answered.
+
+## Feature wishes for the set with the display (user, 2026-12-02; nothing decided)
+
+The user asked what is possible. Answers, with the evidence in `REFERENCE.md` sections 1, 7 and 8:
+
+- **Buttons on GPIO for play/pause, next, previous:** possible. Soloist's WebSocket commands cover it
+  and the daemon already holds that connection. With the bonnet, GPIO 2, 3, 7–11, 14, 15, 19 and 25
+  stay free. How the buttons are read (kernel `gpio-key` overlay or the GPIO character device) is not
+  chosen or verified.
+- **Recently played playlists, shown and switchable on the Pi:** switching is possible (`play` with a
+  playlist URI). Soloist cannot list anything. Either the daemon keeps its own history of contexts
+  played through Ritititi plus presets in the config file, or the Spotify Web API is added (developer
+  app, browser authorisation repeated every six months). Claude suggested the first.
+- **Clips or video from Spotify:** not possible; neither Soloist nor the Web API exposes video or Canvas.
+- **Lyrics from Spotify:** not possible; neither exposes lyrics. A third-party source (LRCLIB) could be
+  matched by title, artist, album and duration and timed with Soloist's position events. Unverified.
+- **Suggested by Claude:** now-playing screen (cover, title, progress); speaker and system status on
+  the display; volume knob; preset buttons; speaker picker (D3); idle clock with night dimming; next-up
+  preview; sleep timer or alarm; audio visualiser (needs the audio tapped from PipeWire).

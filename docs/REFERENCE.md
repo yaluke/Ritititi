@@ -141,6 +141,33 @@ Command envelope, read from the WebSocket reference page on 2026-12-01 [V]
 - `activate` / `deactivate` take or give up active-device status.
 - There is no "audio output ready" event.
 
+### Metadata, contexts, and what Soloist does not offer [V, docs read 2026-12-02]
+
+- One "entity" shape is used for `item`, `context`, queue items, parents and creators: `uri`,
+  `entity_type` (`track`, `episode`, `artist`, `album`, `playlist`, `show`, `ad`, `unknown`) and
+  `decorations`:
+  - `identity.name`: "Display name when known" (the title).
+  - `visual_identity.cover[]`: each `url` + `size`; "Current sizes are `small`, `default`, `large`, and
+    `xlarge` when source images are available." Pixel dimensions are not documented.
+  - `parent.entity`: the album of a track, the show of an episode. `creators[]`: the artists.
+  - `playback.duration_ms`, `playback.content_ratings[]` (labels such as `explicit`).
+- `context` is such an entity. The documented example is a playlist with `uri` and `identity.name`
+  ("Today's Top Hits") and no cover; whether contexts carry a cover is not documented.
+- Queue: `queue_changed` has `previous[]` (most recent first) and `upcoming[]`, entries with `uid`,
+  `source` (`context` | `queue` | `autoplay`) and `item`. `get_queue` without `limit` (or 0) asks for all.
+- "`play.uri` accepts a playable Spotify URI such as a track, album, playlist, or episode URI."
+  "`add_to_queue.uri` accepts only a Spotify track URI." Whether `play` with a URI works while Soloist
+  is not the active device is not documented.
+- **Not offered:** lyrics (plain or synced), video, Canvas clips, podcast video; any listing of the
+  user's playlists, recently played items or saved albums; search. The command table is the fifteen
+  commands above and nothing else. Features page: "Spotify Soloist does not provide its own local UI."
+- The docs do not mention the Spotify Web API as a companion, nor Free/Premium limits on commands.
+- No GitHub issue title asks for lyrics, video, library access or search (open page 1 and closed).
+  Related open ones: #37 jump to a queue item, #38 incomplete metadata in `queue_changed` after
+  playing a single track URI, #21 device type icon.
+- Sources: …/soloist/reference/websocket-api · …/soloist/features · …/soloist/concepts/overview.
+  Not read that day: the Developer Terms.
+
 ### Known issues
 
 - **#1** [3P] Soloist fails silently when UDP 5353 is taken; `avahi-daemon` is preinstalled on Lite.
@@ -480,3 +507,43 @@ Prices come from search-result snapshots; Kamami refuses automated page reads, s
   https://kamami.pl/en/matryce-led/587206-rgb-matrix-bonnet-matrix-display-extension-module-for-raspberry-pi-adafruit-3211-5906623430079.html
 - Interstate 75 W: https://www.cnx-software.com/2025/02/06/pimoroni-interstate-75-w-rp2350-board-is-designed-for-hub75-led-matrix-panels/
 - Pixoo-64: https://divoom.com/products/pixoo-64 · https://divoom.com/blogs/app-guide/pixoo-64-api-beginner-guide
+
+## 8. Spotify Web API, for what Soloist does not offer (state read 2026-12-02) [V unless tagged]
+
+Not used by the project today. It is the only official way to list the account's playlists or
+listening history. Newest changelog entry on the site that day: July 2026.
+
+- **Still available** (on the February 2026 "still available" list):
+  - `GET /me/player/recently-played`, scope `user-read-recently-played`: up to 50 tracks, each with a
+    `context` (`type`, `uri`; types artist, playlist, album, show). "Currently doesn't support podcast
+    episodes." There is no endpoint for recently played playlists; [I] group the tracks by `context.uri`.
+    The context has no name or image, so those need another lookup.
+  - `GET /me/playlists`, scope `playlist-read-private`: `name`, `uri`, `images`, `owner`, … Image URLs
+    "will expire in less than a day".
+  - `PUT /me/player/play`, scope `user-modify-playback-state`: `context_uri` ("albums, artists &
+    playlists"), optional `device_id`. "This API only works for users who have Spotify Premium."
+  - `GET /me/player/devices`, `GET /me/player/currently-playing`.
+- **Not in the reference index:** lyrics, music video, Canvas.
+- **App access.** A new app is in development mode: the owner needs Premium, at most 5 allowlisted
+  users, and since 2026-02-11 "a smaller set of supported endpoints". Development mode is meant "for
+  personal projects for non-commercial use by individual developers". Extended quota is for
+  organisations only (since 2025-05-15).
+- **Authorisation.** Flows: authorization code, authorization code with PKCE, client credentials (no
+  user data). **No device-code flow**: the user authorises once in a browser. Redirect URI must be
+  HTTPS or a loopback IP literal (`http://127.0.0.1:PORT`); "localhost is not allowed".
+- **Tokens.** Access token 1 hour. "Refresh tokens issued to apps registered in the Developer
+  Dashboard have a lifetime of 6 months." "Refreshing an access token does not extend the refresh
+  token's lifetime." [I] So an appliance needs a browser re-authorisation every six months.
+- **Developer Policy** (effective 2025-05-15), lines that touch a display: III.6 "Do not synchronize
+  any sound recordings with any visual media"; III.13 "Do not analyze the Spotify Content or the
+  Spotify Service for any purpose"; II.4.1 displayed Spotify content must be attributed; II.4.2
+  metadata and cover art "must be accompanied by a link back". No rule on lyrics was found. How these
+  apply to a private single-user device was not assessed.
+- **Lyrics from a third party** [3P, search results only]: LRCLIB has `/api/get` taking track, artist,
+  album and duration and returning `syncedLyrics` (time-stamped lines). Whether it needs a key, and
+  its terms, were not confirmed.
+- Sources: https://developer.spotify.com/documentation/web-api (reference pages for the endpoints
+  above; `concepts/quota-modes`, `concepts/authorization`, `concepts/redirect_uri`,
+  `tutorials/refreshing-tokens`, `references/changes/february-2026` … `july-2026`) ·
+  https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security ·
+  https://developer.spotify.com/policy
