@@ -364,7 +364,7 @@ The user asked what is possible. Answers, with the evidence in `REFERENCE.md` se
   while the repo was private and had no other clone. Content is otherwise unchanged and dates are kept;
   hashes quoted in any earlier chat no longer exist. Do not rewrite it again without the user asking.
 - No API key, password, Wi-Fi detail or Soloist binary is in the history (checked before pushing).
-- **Not done:** the repo is still private. [I] GitHub can keep commits replaced by a force-push
-  reachable by their old hashes for some time. So before going public: delete the GitHub repo and push
-  this clone to a new one (the `gh` token has no `delete_repo` scope; the user deletes it in the
-  repo's settings), rather than flipping the existing repo to public.
+- **The GitHub repo was deleted and recreated** on 2026-12-05 (the user deleted it, then asked for a
+  fresh one). Reason, verified: after the force-push GitHub still served the replaced commits by their
+  old hashes, with the old e-mail address. The new repo has only received the cleaned history.
+- **Still private.** Making it public is the user's step, in the repo's settings.
