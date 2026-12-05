@@ -367,4 +367,5 @@ The user asked what is possible. Answers, with the evidence in `REFERENCE.md` se
 - **The GitHub repo was deleted and recreated** on 2026-12-05 (the user deleted it, then asked for a
   fresh one). Reason, verified: after the force-push GitHub still served the replaced commits by their
   old hashes, with the old e-mail address. The new repo has only received the cleaned history.
-- **Still private.** Making it public is the user's step, in the repo's settings.
+- **Made public on 2026-12-05** at the user's request ("make it public"), after the checks above.
+  The `private` in the choice above was the starting state. There is no licence file yet.
