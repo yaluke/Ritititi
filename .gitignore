@@ -13,4 +13,5 @@ soloist_release_*
 
 # Local
 .DS_Store
+local.mk
 .claude/settings.local.json

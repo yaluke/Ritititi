@@ -35,6 +35,8 @@ by itself. Progress and open checks are in [`docs/PLAN.md`](docs/PLAN.md).
    This cross-compiles the daemon, copies it with `deploy/` to the Pi and runs `deploy/install.sh` there.
    It asks for the sudo password and the API key, installs PipeWire, WirePlumber and the Bluetooth
    plugin, downloads Soloist from Spotify, and sets up the services. Then reboot the Pi: `sudo reboot`.
+   To stop typing `HOST=…`, put the line `HOST := user@192.168.1.50` in a file `local.mk` next to the
+   `Makefile`; git ignores it.
 4. **Pair the speaker** once. Put it in pairing mode and, on the Pi, run `bluetoothctl`:
 
    ```
@@ -73,6 +75,8 @@ by itself. Progress and open checks are in [`docs/PLAN.md`](docs/PLAN.md).
 - `make logs` shows what the daemon is doing, one line per state change.
 
 ## Day to day
+
+The `make` commands that reach the Pi need its address: `HOST=…` or `local.mk`, as in step 3.
 
 | | |
 |---|---|

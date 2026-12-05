@@ -29,6 +29,9 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
 - Pure-Rust dependencies only. The binary is a static `aarch64-unknown-linux-musl` build; a crate that
   needs a C library breaks cross-compilation from the Mac.
 - Keep the MVP small. Features listed as "not in this MVP" in the plan stay out until the user asks.
+- The repo is being prepared to go public (decision D26). Keep out of every tracked file and commit:
+  real Bluetooth addresses, e-mail addresses, the user's name or employer, and captured Spotify data
+  (track or playlist URIs and names). Tests use made-up values; docs write `<speaker-address>`.
 
 ## Hardware
 
@@ -36,9 +39,11 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
   **Do not use `ritititi.local`**: the name stops resolving while Soloist runs and the command hangs.
   `sudo` on the Pi needs the user's password, so root commands are given to the user to run.
   Read-only inspection is fine; ask before changing anything on it.
-- The speaker is a TP-Link HA100 Bluetooth receiver (`<speaker-address>`) with speakers behind it. The Pi
-  only sees the receiver. If the link comes up but no audio sink ever appears, repeatedly, the receiver
-  is stuck: ask the user to power-cycle it (`docs/SPIKE.md`, "After the power cycle").
+- The speaker is a TP-Link HA100 Bluetooth receiver with speakers behind it. Its Bluetooth address is
+  not in the repo (`<speaker-address>` in the docs): read it from `~/.config/ritititi/config.toml` on
+  the Pi, or with `bluetoothctl devices Paired` there. The Pi only sees the receiver. If the link comes
+  up but no audio sink ever appears, repeatedly, the receiver is stuck: ask the user to power-cycle it
+  (`docs/SPIKE.md`, "After the power cycle").
 - A display was **ordered on 2026-12-02 and is not delivered or connected yet**: a Waveshare
   RGB-Matrix-P3-64x64 HUB75 LED panel (SKU 22100) on an Adafruit RGB Matrix Bonnet (3211), decision D25.
   Write no display code until the user says it has arrived; then follow step 6 in `docs/PLAN.md`.
@@ -58,7 +63,10 @@ bare cargo commands with `PATH=/opt/homebrew/opt/rustup/bin:$PATH`.
 - `make test` — unit tests on the Mac.
 - `make build` — cross-compile the static binary for the Pi.
 - `make deploy` — build, copy the binary to `~/.local/bin` on the Pi and restart `ritititi.service`
-  if it is running (`HOST=user@address` to override). Changes the Pi: ask first.
+  if it is running. Changes the Pi: ask first.
+- The targets that reach the Pi (`deploy`, `install`, `logs`) take its address from `HOST`. The
+  `Makefile` holds no address: it reads the git-ignored `local.mk`, which on this Mac contains
+  `HOST := ritititi@192.168.1.122`. In a fresh clone create that file, or pass `HOST=user@address`.
 - `make install` — provision or re-check the Pi with `deploy/install.sh`. The user runs it in their own
   terminal (it may ask for the sudo password and the API key); do not run it for them.
 - `make logs` — follow the Soloist and daemon logs from the Pi (`journalctl --user` finds no journal

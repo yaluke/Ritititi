@@ -304,9 +304,9 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
 ## 4. Development Mac (as found 2026-12-01)
 
 - Apple Silicon, macOS 26.7. Homebrew, git, make, ssh present. Raspberry Pi Imager installed.
-- **Raspberry Pi Imager (2.0.12) must be run
-  from an admin account**; from a standard account it fails with "failed to unmount disk". The SD card is
-  `disk5` in the built-in SDXC reader (check with `diskutil list` before touching it).
+- **Raspberry Pi Imager (2.0.12) must be run from an admin account**; from a standard account it fails
+  with "failed to unmount disk". The SD card is `disk5` in the built-in SDXC reader (check with
+  `diskutil list` before touching it).
 - Not installed: zig, cargo-zigbuild, just, Docker.
 - Rust installed in step 2 with `brew install rustup` (stable 1.100.1 + target
   `aarch64-unknown-linux-musl`). Homebrew's rustup is **keg-only**: `cargo` is at

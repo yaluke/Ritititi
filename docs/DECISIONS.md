@@ -336,3 +336,35 @@ The user asked what is possible. Answers, with the evidence in `REFERENCE.md` se
 - **Suggested by Claude:** now-playing screen (cover, title, progress); speaker and system status on
   the display; volume knob; preset buttons; speaker picker (D3); idle clock with night dimming; next-up
   preview; sleep timer or alarm; audio visualiser (needs the audio tapped from PipeWire).
+
+## 2026-12-05 — repository
+
+### D26. The repo lives on the user's personal GitHub account, private, with a personal commit identity
+
+- **Request (user):** "I'd like to store project in the remote repo on my github".
+- **Choice:** `origin` is https://github.com/yaluke/Ritititi, **private**, branch `main`. Pushes use the
+  `gh` login of the account `yaluke`.
+- **Commit identity:** the Mac's global git config holds an address that must not be used here. This
+  repo has its own identity in `.git/config`: `user.name` = `yaluke`, `user.email` =
+  `17337511+yaluke@users.noreply.github.com` (GitHub's noreply address for the account; the user asked
+  for no real e-mail address in the commits). That setting is per clone: **in a fresh clone, set it
+  again before the first commit** and check it with `git config user.email`.
+- **The repo is meant to become public later.** Before that the user had it checked for personal
+  details and chose what to remove (2026-12-05):
+  - Removed from every file and from all history: the speaker's Bluetooth address (tests now use the
+    made-up `02:11:22:AA:BB:CC`, docs write `<speaker-address>`; the real one is in
+    `~/.config/ritititi/config.toml` on the Pi), a captured playback event with real track and
+    playlist data in the `src/soloist.rs` test (now invented values), a note describing the
+    development Mac, and every real e-mail address in the commit metadata.
+  - The Pi's address left the `Makefile`: `HOST` comes from the git-ignored `local.mk` or the command
+    line. The LAN address `192.168.1.122` stays in the docs by the user's choice (not reachable from
+    outside), as do the notes about the user, the shop research and the test times.
+  - Rule from now on: `CLAUDE.md`, "Hard rules".
+- **History was rewritten twice** on 2026-12-05 (identity, then the removals above) and force-pushed
+  while the repo was private and had no other clone. Content is otherwise unchanged and dates are kept;
+  hashes quoted in any earlier chat no longer exist. Do not rewrite it again without the user asking.
+- No API key, password, Wi-Fi detail or Soloist binary is in the history (checked before pushing).
+- **Not done:** the repo is still private. [I] GitHub can keep commits replaced by a force-push
+  reachable by their old hashes for some time. So before going public: delete the GitHub repo and push
+  this clone to a new one (the `gh` token has no `delete_repo` scope; the user deletes it in the
+  repo's settings), rather than flipping the existing repo to public.
