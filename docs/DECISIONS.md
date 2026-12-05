@@ -307,6 +307,16 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
     licence file. Ask the user.
 16. **What does the display show first:** cover art, track text, a visualisation, the speaker picker
     (D3)? Asked on 2026-12-02, not answered.
+17. Does `play` with a URI work while Soloist is not the active device, or must `activate` be sent
+    first? Not documented. Test on the Pi (it makes sound: ask first).
+18. How are buttons and a rotary encoder read? Candidates, recalled from memory and not verified: the
+    kernel's `gpio-key` and `rotary-encoder` overlays (debounced input events; a root edit of
+    `config.txt`), or the GPIO character device. Either must be readable from pure Rust, and must not
+    clash with the display driver, which writes the GPIO registers directly through `/dev/mem`.
+19. Playlist list: the daemon's own history plus presets in the config file (Claude's suggestion), or
+    the Spotify Web API with its browser authorisation every six months? The user has not chosen.
+20. Lyrics: does the user want them given the 64×64 limit (about ten characters per row, estimated)?
+    If yes, confirm LRCLIB's terms and whether it needs a key before building on it.
 
 ## Feature wishes for the set with the display (user, 2026-12-02; nothing decided)
 

@@ -14,7 +14,8 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
 
 - `docs/PLAN.md` — status checklist (the first unticked step is next), architecture, steps, verification.
 - `docs/DECISIONS.md` — what was decided, what was rejected and why, open questions.
-- `docs/REFERENCE.md` — verified facts and sources on Soloist, the Linux audio stack, the Pi, the build.
+- `docs/REFERENCE.md` — verified facts and sources on Soloist, the Linux audio stack, the Pi, the build,
+  the LED display (section 7) and the Spotify Web API (section 8).
 - `docs/SPIKE.md` — what was observed on the Pi, its current state, and the provisioning steps that worked.
   Where it disagrees with `REFERENCE.md` or the plan text, `SPIKE.md` and the later decisions win.
 

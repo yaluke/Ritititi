@@ -47,9 +47,20 @@ to the HA100. Nothing is blocking. Open items, most useful first:
 5. **What to do when the speaker never comes up** (open question 7 in `DECISIONS.md`).
 6. Not done: the 30–60 minute soak under Wi-Fi load; verification item 11 (fresh SD image).
 
-**Added 2026-12-02:** the user asked for a display. A Waveshare 64×64 HUB75 panel and an Adafruit RGB
-Matrix Bonnet were researched and ordered (D25). No code or Pi change was made. The open items above are
-unchanged and can be worked on while the hardware is in the post.
+**Display, where things stand (written 2026-12-05):** the open items above are unchanged and can be
+worked on while the hardware is in the post.
+
+- The user asked for a display on 2026-12-02. A Waveshare RGB-Matrix-P3-64x64 panel (SKU 22100) and an
+  Adafruit RGB Matrix Bonnet (3211) were researched and **ordered that day** (D25). The user has not yet
+  reported delivery. **First thing to ask in the next session: has the hardware arrived?** If yes,
+  start step 6 below; if no, write no display code.
+- No power supply was ordered: the user runs the panel from a lab supply. The Pi's 40-pin header is
+  already soldered.
+- No code, no `Cargo.toml` change and no change on the Pi was made for the display.
+- The user also asked which features are possible (buttons, playlists, video, lyrics). The answers and
+  Claude's suggestions are in `DECISIONS.md` under "Feature wishes"; nothing is decided.
+- Waiting for the user's answer: what the display shows first (question 16), the licence question for
+  `rpi-led-panel` (15), and local history or Web API for the playlist list (19).
 
 Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`), `soloist.service` and
 `ritititi.service` are set up and enabled. Picking "Ritititi" in Spotify is all that is needed to play.
@@ -323,6 +334,8 @@ Order of work:
 4. **Power.** Single supply through the bonnet, `vcgencmd get_throttled`, brightness cap. Question 14.
 5. Ask the user about the licence (question 15) and what the display shows first (question 16).
 6. Write the results to `SPIKE.md`, the design to `DECISIONS.md`, and plan the implementation.
+   What to build on top (now-playing screen, buttons, playlists, lyrics) is listed with its
+   feasibility in `DECISIONS.md` under "Feature wishes"; the user picks.
 
 Every change on the Pi is asked for first, as in the hardware rules of `CLAUDE.md`.
 

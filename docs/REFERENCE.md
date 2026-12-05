@@ -507,6 +507,9 @@ Prices come from search-result snapshots; Kamami refuses automated page reads, s
   https://kamami.pl/en/matryce-led/587206-rgb-matrix-bonnet-matrix-display-extension-module-for-raspberry-pi-adafruit-3211-5906623430079.html
 - Interstate 75 W: https://www.cnx-software.com/2025/02/06/pimoroni-interstate-75-w-rp2350-board-is-designed-for-hub75-led-matrix-panels/
 - Pixoo-64: https://divoom.com/products/pixoo-64 · https://divoom.com/blogs/app-guide/pixoo-64-api-beginner-guide
+- For the next lookup: `www.waveshare.com` (wiki and shop) and `kamami.pl` answered automated reads
+  with HTTP 403 on 2026-12-02; `docs.waveshare.com`, `learn.adafruit.com`, raw GitHub files and
+  `developer.spotify.com` could be read. Botland's old product pages redirect to "withdrawn products".
 
 ## 8. Spotify Web API, for what Soloist does not offer (state read 2026-12-02) [V unless tagged]
 
