@@ -303,8 +303,9 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
 13. **Do display refresh and Bluetooth audio disturb each other?** Is `isolcpus=3` needed?
 14. Does one 5 V supply through the bonnet keep the Pi out of undervoltage (`vcgencmd get_throttled`)?
     What does the panel draw at the chosen brightness?
-15. Is GPL-3.0 acceptable for the daemon, or should the display be a separate binary? The repo has no
-    licence file. Ask the user.
+15. Is GPL-3.0 acceptable for the daemon, or should the display be a separate binary? The repo is MIT
+    since 2026-12-05 (D27). [I] Linking the GPL-3.0 crate `rpi-led-panel` into the daemon would put
+    the distributed binary under GPL-3.0; a separate display binary keeps the daemon MIT. Ask the user.
 16. **What does the display show first:** cover art, track text, a visualisation, the speaker picker
     (D3)? Asked on 2026-12-02, not answered.
 17. Does `play` with a URI work while Soloist is not the active device, or must `activate` be sent
@@ -368,4 +369,14 @@ The user asked what is possible. Answers, with the evidence in `REFERENCE.md` se
   fresh one). Reason, verified: after the force-push GitHub still served the replaced commits by their
   old hashes, with the old e-mail address. The new repo has only received the cleaned history.
 - **Made public on 2026-12-05** at the user's request ("make it public"), after the checks above.
-  The `private` in the choice above was the starting state. There is no licence file yet.
+  The `private` in the choice above was the starting state.
+
+### D27. MIT licence
+
+- **Request (user, 2026-12-05):** "add MIT license", after being told that a public repo without a
+  licence gives nobody the right to reuse the code.
+- **Choice:** `LICENSE` (MIT), `license = "MIT"` in `Cargo.toml`, a section in the README.
+- The copyright line names `yaluke`, the GitHub account, because the user's real name is kept out of
+  the repo (D26). Claude chose that; the user may replace it with their name.
+- It covers this repository only. Soloist stays Spotify's and is never added (hard rule).
+- Consequence for the display: open question 15.

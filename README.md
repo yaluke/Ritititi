@@ -93,4 +93,8 @@ The `make` commands that reach the Pi need its address: `HOST=…` or `local.mk`
 - [`docs/REFERENCE.md`](docs/REFERENCE.md) — verified facts and sources
 - [`docs/SPIKE.md`](docs/SPIKE.md) — what was observed on the device
 
-Spotify Soloist is closed source and may not be redistributed; the Pi downloads it from Spotify.
+## Licence
+
+This project is under the [MIT licence](LICENSE). That covers the code and documents in this
+repository only. Spotify Soloist is closed source and may not be redistributed; the Pi downloads it
+from Spotify.
