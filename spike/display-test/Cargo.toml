@@ -1,0 +1,19 @@
+# Throwaway bring-up program for the LED panel (docs/PLAN.md, step 6). Not part of the daemon.
+# It links the GPL-3.0 crate rpi-led-panel. This folder is under GPL-3.0-or-later (LICENSE here),
+# unlike the rest of the repository, which is MIT (docs/DECISIONS.md D29).
+[package]
+name = "display-test"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+rpi-led-panel = { version = "0.10.0", default-features = false }
+libc = "0.2"
+log = "0.4"
+
+[profile.release]
+opt-level = 3
+
+[workspace]

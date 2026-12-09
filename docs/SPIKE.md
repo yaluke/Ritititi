@@ -350,6 +350,154 @@ The user ran `sudo reboot` and picked "Ritititi" on the phone soon after.
   Practical rule: **link up but no sink, repeatedly → power-cycle the receiver.** The daemon cannot fix
   this state; it ends each attempt by giving playback back after 30 s.
 
+## Display bring-up (2026-12-09, step 6)
+
+Hardware as connected by the user: jumper E bridged to "8", bonnet on the Pi's header, ribbon to the
+panel's input, panel power cable in the bonnet's terminal block, lab supply on the bonnet's jack.
+
+- **First power-up, lab supply only (about 20:25):** the supply showed 0 A. The Pi did not answer
+  ping or SSH for 90 s and was not on the network under another address. So no power reached the
+  Pi through the bonnet. Cause not found yet (to check: the bonnet's green LED, the plug's polarity,
+  the voltage against the 4.15–5.8 V window; `REFERENCE.md` section 7).
+- **Second power-up, Pi also on its own USB supply (20:35):** the Pi booted normally with the bonnet
+  mounted. One minute after boot: `vcgencmd get_throttled` = `0x0`, `soloist.service` and
+  `ritititi.service` active.
+- Idle state of the bonnet's pins, read with `pinctrl get`: all fifteen are inputs. GPIO4 (OE), 5
+  and 6 read high, the others low. OE high means the LEDs are off, so a dark panel that draws
+  almost nothing is the expected idle state before any driver runs.
+- `snd_bcm2835` is loaded (`dtparam=audio=on` in `config.txt`); `w1_gpio` is not.
+- Test program: `spike/display-test/` (crate `rpi-led-panel` 0.10.0, mapping `AdafruitHat`,
+  brightness 30 %). It cross-compiles to a static `aarch64-unknown-linux-musl` binary of about
+  1 MB with `cargo build --release --target aarch64-unknown-linux-musl` in that folder, which
+  settles that the crate fits the build (pure Rust, no C library).
+- **First run of the test program (20:49:22–20:50:10), as root, Pi on USB power, Soloist idle:**
+  the driver started on the Zero 2 W (chip detection worked, no error), ran all six patterns and
+  exited 0. Measured refresh rate **97–99 Hz** with the defaults (11 PWM bits, slowdown auto,
+  target 120 Hz), so the Pi does not reach the target; hzeller names about 100 Hz as the flicker
+  limit. `get_throttled` = `0x0` afterwards, 40.8 °C, nothing from `soloist.service`,
+  `ritititi.service` or the kernel in the journal during the run. The driver's only message was
+  its `isolcpus=3` suggestion.
+  - **What the user saw:** the panel lit up; the fills were red, green, blue in that order; the
+    corner blocks and the diagonal were where the program says; the grid showed all lines, none
+    missing or doubled. So the jumper on "8" is right (all five address lines work), the colour
+    order is RGB, the picture is not mirrored or rotated, and **the panel needs no init sequence**.
+  - Flicker: in the gradient the user "could see blinking leds here and there". Not characterised
+    yet (which brightness range, same LEDs or random).
+  - Power (user's reading of the lab supply, panel only, Pi on USB): about **1 W with the panel
+    dark, about 2 W during the patterns** at 30 % brightness. [I] Roughly 0.2 A idle and 0.4 A
+    with a third-brightness picture, far below the 4 A rating.
+  - The lab supply does feed the panel through the jack. Why the very first power-up showed 0 A is
+    still not explained.
+- **Gradient with four settings (20:54:02–20:54:50),** 12 s each, marked on the panel with 1–4
+  white blocks (`--tag`). Refresh rates measured by the driver:
+
+  | Run | Settings | Refresh |
+  |---|---|---|
+  | 1 | defaults (11 PWM bits, slowdown auto) | 98 Hz |
+  | 2 | `--slowdown 2` | 93 Hz |
+  | 3 | `--pwm-bits 8` | 103 Hz |
+  | 4 | `--slowdown 2 --pwm-bits 8` | 100 Hz |
+
+  `get_throttled` = `0x0`. [I] Fewer PWM bits barely raise the rate, so the frame time is set by
+  the long pulses of the high bits (`pwm_lsb_nanoseconds`, default 130), not by the data clocking.
+  To get well above 100 Hz, lower that value or use the driver's `dither_bits`; the test program
+  has no option for either yet.
+- The same four runs were repeated at 20:56:57 and 20:59:41 with the same rates. **What the user saw:**
+  runs 1 and 3 (slowdown auto): blinking over the whole panel, also in the left columns that
+  should be black; runs 2 and 4 (`--slowdown 2`): blinking over the lit area, none in the black
+  columns. One dark column on the left with 11 bits and eight with 8 bits is expected (the
+  gradient starts at black). [I] Two causes: data errors at slowdown 1, cured by **slowdown 2**;
+  and brightness jitter that remains, probably the software-timed OE pulse on GPIO4.
+- **Three more runs (21:02:58–21:03:28),** 10 s each: red fill at slowdown 2 (92 Hz), gradient at
+  slowdown 3 (89 Hz), gradient at slowdown 2 with 5 PWM bits (109 Hz). `get_throttled` = `0x0`.
+  Repeated at 21:04:46 with the same rates. **What the user saw:** red fill "quite good, but still
+  some blinking"; gradient at slowdown 3 blinks; gradient with 5 bits blinks less, and only the
+  right quarter is lit (expected: the dark steps round down to off). [I] Fewer short pulses help
+  but even a full-brightness fill is not steady, so the jitter is in the frame timing as a whole,
+  not only in the shortest pulses. Next candidates: `isolcpus=3`, then hardware pulses.
+- **`isolcpus=3` added (about 21:06, with the user's OK):** appended to
+  `/boot/firmware/cmdline.txt` on the Pi, original saved as `cmdline.txt.bak` beside it, Pi
+  rebooted. At 21:08 `/sys/devices/system/cpu/isolated` reads `3`, `get_throttled` = `0x0`, both
+  services active. To undo: copy the backup over the file and reboot. **The three patterns have
+  not been rerun yet** (two attempts got no sudo password: the Touch ID prompt was not answered).
+- **Rerun with `isolcpus=3` (21:31:32–21:32:02):** same rates (92, 89, 109 Hz), `get_throttled` =
+  `0x0`. The user: "I can not see difference - still blinking". So reserving the core does not cure
+  it. `isolcpus=3` is still in `cmdline.txt`; decide later whether it stays.
+- **Hardware pulses, prepared (about 21:35, user: "let's check hw way"):** `dtparam=audio=on`
+  changed to `dtparam=audio=off` in `/boot/firmware/config.txt` (original saved as
+  `config.txt.bak`), so `snd_bcm2835` is not loaded at the next boot, then the Pi was shut down
+  with `systemctl poweroff`. **The user solders a wire between GPIO4 and GPIO18 on the bonnet**
+  with both supplies off. After power-up: check `lsmod` for `snd_bcm2835`, then run
+  `display-test --mapping hat-pwm --slowdown 2`. Not done yet.
+- **Wire soldered, Pi powered up (21:42):** GPIO18 reads high like GPIO4, so the wire is in place.
+  **`dtparam=audio=off` alone does not keep `snd_bcm2835` out**: the module was still loaded (with
+  no sound card of its own; only `vc4-hdmi` exists). Fixed with `modprobe -r snd_bcm2835` and a new
+  file `/etc/modprobe.d/blacklist-rgb-matrix.conf` containing `blacklist snd_bcm2835` (the method
+  from Adafruit's guide). Whether the blacklist holds over a reboot is not checked yet.
+- **First run with hardware pulses (21:43:15–21:43:45),** `--mapping hat-pwm --slowdown 2`: the
+  driver started without complaint. Refresh: red fill 104 Hz, gradient 107 Hz, gradient with 5 bits
+  119 Hz (before, with software pulses: 92, 93, 109). `get_throttled` = `0x0`. **The user: "now
+  looks much better - I cannot see blinking."** So the cure is the GPIO4–GPIO18 wire with the
+  `AdafruitHatPwm` mapping and slowdown 2 (question 12). `isolcpus=3` was also set during this run;
+  whether it is still needed with hardware pulses is not tested.
+- **Single supply (about 21:45):** the user unplugged the Pi's USB supply while it was running. The
+  Pi kept running from the bonnet's jack without a reboot (uptime continuous since 21:42), and at
+  21:46 `get_throttled` = `0x0`, which also means no undervoltage since boot; both services active.
+  Panel dark at that time. Not tested yet: a bright picture on the single supply. The user does
+  not know why the first power-up of the day (lab supply only, 0 A) failed; it is unexplained.
+- **Bright pictures on the single supply (21:48:15–21:48:50),** lab supply at 5.0 V, hardware
+  pulses, slowdown 2: red, green and blue fills at 60 % and at 100 % brightness, then the gradient
+  at 100 %, 5 s each. `get_throttled` = `0x0` after every one, 104–106 Hz, no reboot. Not shown: a
+  full white screen, the worst case. The lab supply's current readings: not reported yet.
+- **Reboot on the single supply (about 21:49):** the Pi came back by itself; at 21:50
+  `snd_bcm2835` is not loaded, so **the blacklist file holds**; `isolated` = `3`, `get_throttled` =
+  `0x0`, both services active.
+- **Display together with music (21:51:33–21:53:33):** the user played a track through Ritititi
+  at volume 75 %; the test program looped all six patterns for 120 s (hardware pulses, slowdown 2,
+  30 % brightness, single supply, `isolcpus=3`). Refresh 103–106 Hz in all eleven pattern rounds,
+  `get_throttled` = `0x0`. Soloist's log shows the playback position advancing exactly 10 s every
+  10 s through the whole run, with no reconnect, pause or error from Soloist, the daemon, PipeWire
+  or the kernel. So the logs show no disturbance in either direction. **The user: "no dropouts,
+  panel steady".** Question 13 answered for this setup.
+- **`isolcpus=3` removed again (about 21:54)** from `cmdline.txt` and the Pi rebooted, to test
+  whether hardware pulses are enough without it. At 21:55: no isolated core, `snd_bcm2835` not
+  loaded, `get_throttled` = `0x0`, both services active.
+- **Music test without `isolcpus` (21:59:51–22:01:51):** same 120 s loop while a track played.
+  Refresh 102–106 Hz (with the core reserved: 103–106), `get_throttled` = `0x0`. Soloist logged
+  "playing" every 10 s without a gap and nothing else; no lines from the daemon, PipeWire,
+  WirePlumber or the kernel. **The user: "no dropouts, panel steady".** So `isolcpus=3` is not
+  needed with hardware pulses and stays out of `cmdline.txt` (`cmdline.txt.bak` is still there).
+- **Full white on the single supply (22:02:28–22:02:46),** lab supply at 5.0 V: the test program
+  got a `white` pattern; shown at 30 %, 60 % and 100 % brightness, 6 s each. `get_throttled` =
+  `0x0` after each step, 101–103 Hz, no reboot. So one 5 V supply through the bonnet carries the
+  Pi and the panel at its highest load, as far as the Pi's undervoltage flag tells. **The lab
+  supply showed about 4 A at full white** (user's reading, 100 % brightness, Pi included).
+- **What Soloist delivers for covers (22:04, `soloist ctl trace`):** the `playback_state` snapshot
+  has four cover entries, `small`, `default`, `large`, `xlarge`, all on `https://i.scdn.co/image/…`.
+  The `small` one downloaded with `curl` in 0.18 s: `image/jpeg`, about 3 kB, **64×64 pixels**.
+- **First run of `ritititi-display` (22:07:53–22:09:23),** started by hand as root from
+  `~/ritititi-display` for 90 s while music played: driver started, connected to Soloist, logged
+  ten cover changes, went dark and stopped on SIGTERM. `get_throttled` = `0x0`. Repeated at
+  22:10:21 (14 changes). **The user: "covers ok, I was skipping tracks".**
+- **Installed as a service (22:13:28, user: "install the service"):** binary in
+  `/usr/local/bin/ritititi-display`, unit `/etc/systemd/system/ritititi-display.service` (from
+  `deploy/systemd/`), enabled and started. It runs as user `daemon`, connected to Soloist and
+  showed a cover at once; its CPU use with a still picture was below what `top` shows.
+  `get_throttled` = `0x0`.
+- **Reboot with the service enabled (about 22:16):** `ritititi-display.service` started by itself
+  at 22:16:41, found Soloist not yet listening ("Connection refused", one warning), kept retrying
+  and connected at 22:17:05, 24 s later, when Soloist was up. At 22:17:10 all three services were
+  active and `get_throttled` = `0x0`. No cover yet at that point because nothing was playing
+  after the reboot; a cover after a reboot is still to be seen by the user.
+  Logs: `journalctl -u ritititi-display.service`. To remove: `sudo systemctl disable --now
+  ritititi-display.service`, then delete the two files.
+  - State left behind until the next reboot: the bonnet pins stay outputs with OE high (LEDs
+    off), `sched_rt_runtime_us` = 999000, and the frequency governor is `performance` on **all**
+    cores, not only core 3 (the cores share one policy).
+- Root commands were run from the Mac with `ssh-sudo` (see `CLAUDE.md`, "Hardware"). The first
+  attempt failed with "sudo: no password was provided" because the tool's helper scripts were not
+  installed on the Mac yet; after its install step it worked.
+
 ## Not done yet
 
 - With the daemon: reboot with `ritititi.service` enabled; the cause of the small glitch at resume.

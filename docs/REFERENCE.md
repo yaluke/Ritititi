@@ -344,20 +344,55 @@ PipeWire loopback sink (using Soloist's PulseAudio backend).
 - `config.txt`: https://www.raspberrypi.com/documentation/computers/config_txt.html
 - cargo-zigbuild: https://github.com/rust-cross/cargo-zigbuild
 
-## 7. Display: 64×64 HUB75 LED matrix (researched 2026-12-02)
+## 7. Display: 64×64 HUB75 LED matrix (researched 2026-12-02, documents re-read 2026-12-09)
 
 Nothing in this section has been tried on our hardware yet. Bench results go to `SPIKE.md`.
 Decision and open questions: `DECISIONS.md` D25. Tags as above; **[M]** marks a fact recalled from
-memory and not checked on 2026-12-02.
+memory and not checked.
+
+The hardware arrived on 2026-12-09. That day the vendor documents were downloaded to `docs/vendor/`
+(git-ignored, index in `docs/vendor/README.md`, decision D28) and the schematics and pinout images
+were read for the first time. Facts marked "2026-12-09" below come from those files.
 
 ### Panel: Waveshare RGB-Matrix-P3-64x64 (SKU 22100) [V unless tagged]
 
 - 64×64 = 4096 pixels, 3 mm pitch, 192×192 mm, viewing angle ≥160°, pixel 1R1G1B, "1/32 scan",
   "synchronous control", interface "HUB75" (input and output headers, chainable).
 - Supply 5 V / 4 A through a VH4 socket, power ≤20 W. "Do not connect any other voltage."
-- Not stated by Waveshare: LED package, driver IC, brightness, refresh rate, logic level, and the
-  16-pin pinout in text (it is only in a diagram image). So **which connector pin carries address E is
-  unknown** until tried.
+- Not stated by Waveshare: LED package, driver IC, brightness, refresh rate, logic level. No datasheet
+  for the panel was found (searched 2026-12-09).
+- **Input header pinout** (2026-12-09, read from two Waveshare images that agree: the pinout diagram
+  on the docs page and the rear-view photo on the wiki; the wiki calls the header "HUB75E"). The two
+  columns as printed on the panel, top to bottom:
+
+  | left | right |
+  |---|---|
+  | R1 | G1 |
+  | B1 | GND |
+  | R2 | G2 |
+  | B2 | **E** |
+  | A | B |
+  | C | D |
+  | CLK | LAT |
+  | OE | GND |
+
+  This is the standard HUB75 order (pin 1 R1 … pin 16 GND), so **address E is on standard pin 8** and
+  pin 16 is ground. Waveshare's diagram numbers the pins the other way round (its "9" is E, its "1"
+  is GND); do not mix the two numberings. The output header has the same layout.
+- Power header: 4-pin VH4, pins VCC, VCC, GND, GND (2026-12-09, wiki photo).
+- In the box according to Waveshare's shop page (2026-12-09, text and photo): the panel with a 16-pin
+  ribbon, a power cable (VH4 plugs to fork lugs) and four magnetic mounting screws; a DC-jack to
+  screw-terminal adapter; a 16-wire jumper cable ("16P wire ~30cm"). No power supply.
+- Waveshare's precaution: measure the output of that terminal adapter before connecting; "if the
+  measured voltage is -5V, the terminal polarity may be abnormal". [I] Not relevant when the panel is
+  fed from the bonnet's terminal block, but the same check applies there: red to +.
+- Thickness 14 mm (shop drawing). A 2D drawing exists as DWG only.
+- Waveshare's rear-view photo shows the PCB marking "P3(2020)64X64-32S-M6" and rows of driver chips
+  (UR/UG/UB per section, U3–U11 in the middle) whose markings cannot be read. Our panel may differ.
+  **To identify the driver chips, read the markings on the real panel.**
+- [I] No init sequence is expected (question 10): Waveshare's Pico example builds its 64×64 profile
+  with the plain `HUB75` panel type, although the same code has `FM6126A` and `RUL6024` variants
+  (`example/Raspberry-Pi-Pico/Pico-SDK-2.2.0/CMakeLists.txt` in its GitHub repository, 2026-12-09).
 - [3P] A DFRobot 3 mm 64×64 panel lists "2121" LEDs (2.1 mm). [I] Expect a lit dot of about 2 mm in a
   3 mm cell; a diffuser sheet in front is what would make a pixel fill its cell.
 - Waveshare's Pi page covers the Pi 4B and Pi 5 only, wired with jumper cables (2 × 8-pin cables in
@@ -365,10 +400,12 @@ memory and not checked on 2026-12-02.
   Their Pi 4 demo flags: `--led-rows=64 --led-cols=64 --led-chain=1 --led-slowdown-gpio=4
   --led-no-hardware-pulse`. Their page names "RGB-Matrix-P4-64x64" as the included part, which looks
   like a copy error.
+- The same page on 2026-12-09: still Pi 4B and Pi 5 only. It now clones Waveshare's own repository
+  (`waveshareteam/RGB-Matrix-Px-xx`; its `example/Raspberry-Pi` is a copy of hzeller's library with
+  the Pi 5 back ends) and gives Pi 5 flags with `--led-slowdown-gpio=2`. It says "It is recommended
+  to set --led-slowdown-gpio to 4 or higher" for the Pi 4B. Nothing new for a Zero 2 W or a bonnet.
 - Waveshare hints: swapped red/blue → `--led-rgb-sequence`; flicker → `--led-pwm-dither-bits=0`;
   "for long-term use, start brightness at 30–60".
-- [3P] Kamami's listing of the sibling P2.5 panel gives the box contents as panel, 16-pin 30 cm ribbon,
-  power cable, screws. No power supply is included.
 - Siblings: P2 (128 mm, 5 V / 3 A, SKU 23706; GOB-coated 33838), P2.5 (160 mm, 23708), flexible P3
   (23710). Waveshare has no 4 mm 64×64; its P4 is 64×32 (256×128 mm, 1/16 scan).
 
@@ -404,6 +441,13 @@ memory and not checked on 2026-12-02.
 - **Address E (needed for 64 rows):** solder a blob on the bottom jumper so the middle pad is
   "shorted to **8**" for Adafruit's panels; for others "you might need to use 16 instead, check the
   datasheet".
+  - Schematic (2026-12-09): the bonnet's HUB75 socket is 1 R1, 2 G1, 3 B1, 4 GND, 5 R2, 6 G2, 7 B2,
+    8 E′, 9 A, 10 B, 11 C, 12 D, 13 CLK, 14 LAT, 15 OE, 16 E″. The solder jumper SJ1 connects E
+    (GPIO24 through the level shifter) to pin 8 or to pin 16. **With the jumper open, pins 8 and 16
+    are connected to nothing**, not even ground; only pin 4 grounds the ribbon.
+  - **For our panel: bridge to "8".** The Waveshare header has E on pin 8 and ground on pin 16 (see
+    the panel section). [I] Bridging to "16" would drive E into the panel's ground pin: a short on a
+    level-shifter output whenever E is high, and no picture on the lower half.
 - **"Quality" mod:** a jumper wire between GPIO4 and GPIO18, then mapping `adafruit-hat-pwm`. It uses
   the hardware pulse; on-board sound must be off (`snd_bcm2835` blacklisted). Without it
   ("convenience"): "There's an occasional bit of flicker."
@@ -413,16 +457,50 @@ memory and not checked on 2026-12-02.
   - The guide's pinouts page says in one paragraph: "The driving Raspberry Pi must be powered
     separately, from the Pi's microUSB port, but we do have a 1A diode on board that will automatically
     power the Pi if/when the voltage drops. So if you want, just plug in the 5V wall adapter into the
-    bonnet and it will automagically power up the Pi too!" The schematic is an image and was not read.
-  - [I] So one 5 V supply in the jack should run panel and Pi; the diode drop may put the Pi near its
-    undervoltage limit when the panel is bright. Whether jack and Pi micro-USB may both be connected is
-    not stated; [I] the diode should make it safe.
+    bonnet and it will automagically power up the Pi too!" The setup page adds: "its best to have it
+    powered seperately".
+  - **Schematic** ("Matrix Bonnet rev B", 2018-02-02, image and EagleCAD file read 2026-12-09):
+    jack `5VIN` → Q2 (AON7401, P-channel) → Q1 (AON3414, N-channel) → rail `5.0V` → terminal block
+    and green LED. IC3 (MAX4866) drives both gates. D1 (MBR120 Schottky) has its **anode on `5.0V`
+    and its cathode on the Pi's 5 V pins**.
+  - So the jack feeds the Pi through D1, and the Pi's own supply can never feed the panel. Jack and
+    Pi micro-USB may both be connected: the diode keeps them apart, and the Pi runs from whichever
+    is higher. This replaces the earlier guess.
+  - [I] On the single supply the Pi gets the jack voltage minus the diode drop. An MBR120VLSFT1 drops
+    at most 0.34 V at 1 A (onsemi datasheet); which MBR120 variant is fitted is not stated. With 5.0 V
+    at the jack the Pi sees roughly 4.7 V, close to its undervoltage warning (question 14). Setting
+    the lab supply a little above 5 V (below the 5.8 V cut-off) gives margin.
+  - MAX4866 datasheet: over-voltage cut-off 5.8 V; **under-voltage lockout 4.15 V** for the MAX4866
+    (2.85 V for the "L" parts; the schematic says "MAX4866T"). [I] If the voltage at the jack sags
+    below about 4.15 V under load, the bonnet switches the panel off. A current limit set too low on
+    the lab supply would look like that.
+  - Both 74AHCT245 are supplied from the **Pi side** of the diode, with their enable tied to ground
+    and the direction fixed. They drive the panel inputs whenever the Pi has power, also with the
+    jack unplugged. Input high threshold 2 V (TI datasheet), so 3.3 V GPIO levels are in spec.
+  - Also on the board: pads for +5 V, 3.3 V and GND (JP1) and a row of 25 pads with the GPIOs.
   - Sizing: "5V 2A at a minimum"; "pick up a 5V 4A power supply"; worst case "multiply the width of
     all the chained matrices * 0.12 Amps" (= 7.68 A for 64 wide, all white, full brightness; Waveshare
     rates the panel at 4 A).
-  - Jack size is not stated. [M] Adafruit's own 5 V 4 A supply is 5.5/2.1 mm, centre positive.
+  - Jack: the schematic labels it "2.1mm DC" (2026-12-09). [M] Centre positive, as on Adafruit's own
+    5 V 4 A supply. The matrix power cable goes "red wire into the + side, and the black wire into
+    the - side" of the terminal block.
 - Adafruit names the Zero, Zero W/WH, A+, B+, Pi 2, 3 and 4 (not the Zero 2 W) and says the examples
   must run with `sudo`.
+- "The 1-Wire interface as enabled by raspi-config will interfere with the operation of the matrix!
+  By default it uses pin 4."
+- The guide changed between the shop's PDF (2021-03-07, 26 pages) and the current one (2026-12-09,
+  34 pages). The hardware pages are the same. New in the current one:
+  - The installer is `rgb-matrix.py` (was `rgb-matrix.sh`), run inside a Python virtual environment
+    on Bookworm or later. It downloads a pinned hzeller commit (`4e326c1`, "the first commit with
+    Pi 5 (RP1) support") and can add `isolcpus=<last core>` to `cmdline.txt`. **We do not run it on
+    our Pi**; it is kept in `docs/vendor/` to see what it changes.
+  - A manual install section: `make` in the hzeller tree, then either blacklist `snd_bcm2835` in
+    `/etc/modprobe.d/blacklist-rgb-matrix.conf` ("quality") or run with `--led-no-hardware-pulse`,
+    or build with `make USER_DEFINES="-DDISABLE_HARDWARE_PULSES"` ("convenience").
+  - Test command: `sudo ./demo --led-rows=32 --led-cols=32 --led-gpio-mapping=adafruit-hat -D 0`.
+- Product page (2026-12-09): 66.4 × 30.7 × 13.1 mm, 14.6 g. Since 2025-09-12 the board has a new
+  silkscreen and an 11.5 mm terminal block, so ours may look different from the rev B drawings.
+  [I] The circuit is assumed unchanged; check the jumper labels "8" and "16" on the real board.
 - Not chosen: the Triple LED Matrix Bonnet (product 6358). Slide switch for E, no soldering, the
   library's `regular` pinout with hardware pulse, but it uses every GPIO 2–27 and has no power input.
 
@@ -441,6 +519,15 @@ memory and not checked on 2026-12-02.
   100 Hz; typical refresh is "in the hundreds of Hertz".
 - Its tuning list includes `apt-get remove bluez bluez-firmware pi-bluetooth …`. **Do not follow
   that here**; it is why coexistence with our Bluetooth audio is an open question.
+- Core isolation (README, read 2026-12-09): "the constant CPU use on an RPi is roughly 30-40% of one
+  core"; on a loaded four-core Pi "you can reserve one core just for the refresh of the display" with
+  `isolcpus=domain,managed_irq,3 nohz_full=3 rcu_nocbs=3 irqaffinity=0,1,2` at the end of
+  `cmdline.txt`.
+- `optimized-kernel/README.md` (read 2026-12-09): a prebuilt kernel (6.18.24) and a Trixie Lite image
+  "for Raspberry Pi 4 / 3 / Zero 2W - 64-bit" against flicker, and a stronger `cmdline.txt` line that
+  isolates cores 2 and 3. It also says "Low voltage on either the Raspberry Pi or Display can be a
+  common cause of flicker." Not tried. [I] Both take CPU away from Soloist and the audio stack, so
+  they are a last resort here (question 13).
 - `regular` mapping, for reference (also the Triple Bonnet's): OE 18, CLK 17, LAT 4, A 22, B 23, C 24,
   D 25, E 15, R1 11, G1 27, B1 7, R2 8, G2 9, B2 10.
 - [3P] A forum user needed `--led-slowdown-gpio` 3–4 on a Zero 2 W. [3P] Another reports the Zero 2 W
@@ -494,12 +581,22 @@ Prices come from search-result snapshots; Kamami refuses automated page reads, s
 
 ### Sources
 
-- Waveshare: https://docs.waveshare.com/RGB-Matrix-Px-64x64 · …/RGB-Matrix-Px-64x64/Raspberry-Pi
+- **Local copies of most of the documents below: `docs/vendor/`** (git-ignored; its `README.md` lists
+  each file with its URL).
+- Waveshare: https://docs.waveshare.com/RGB-Matrix-Px-64x64 · …/RGB-Matrix-Px-64x64/Raspberry-Pi ·
+  …/Resources-And-Documents · …/FAQ · wiki https://www.waveshare.com/wiki/RGB-Matrix-P3-64x64 · shop
+  https://www.waveshare.com/product/rgb-matrix-p3-64x64.htm · https://github.com/waveshareteam/RGB-Matrix-Px-xx
 - Adafruit bonnet: https://learn.adafruit.com/adafruit-rgb-matrix-bonnet-for-raspberry-pi (pages
-  `overview`, `pinouts`, `downloads`) · https://www.adafruit.com/product/3211 · PCB files, not read:
-  https://github.com/adafruit/Adafruit-RGB-Matrix-Bonnet-PCB
+  `overview`, `pinouts`, `downloads`; whole guide as `.pdf` or `.md?view=all` on the same address) ·
+  the shop's 2021 copy https://download.kamami.pl/p587206-adafruit-rgb-matrix-bonnet-for-raspberry-pi.pdf ·
+  https://www.adafruit.com/product/3211 · PCB files (read 2026-12-09):
+  https://github.com/adafruit/Adafruit-RGB-Matrix-Bonnet-PCB · installer:
+  https://github.com/adafruit/Raspberry-Pi-Installer-Scripts (`rgb-matrix.py`)
+- Datasheets for the bonnet's parts (MAX4866, SN74AHCT245, MBR120, AON7401): URLs in
+  `docs/vendor/README.md`.
 - Adafruit Triple bonnet: https://learn.adafruit.com/adafruit-triple-led-matrix-bonnet-for-raspberry-pi-with-hub75
-- hzeller: https://github.com/hzeller/rpi-rgb-led-matrix (`README.md`, `wiring.md`, `adapter/README.md`)
+- hzeller: https://github.com/hzeller/rpi-rgb-led-matrix (`README.md`, `wiring.md`, `adapter/README.md`,
+  `optimized-kernel/README.md`, `lib/hardware-mapping.c`)
 - Forum reports: https://rpi-rgb-led-matrix.discourse.group/t/works-on-zero-but-not-on-zero-2-w/871 ·
   …/t/crashing-rt-kernel-for-pizero2w-confirmation-help-requested/1218
 - `rpi-led-panel`: https://github.com/EmbersArc/rpi_led_panel · https://lib.rs/crates/rpi-led-panel
@@ -510,6 +607,8 @@ Prices come from search-result snapshots; Kamami refuses automated page reads, s
 - For the next lookup: `www.waveshare.com` (wiki and shop) and `kamami.pl` answered automated reads
   with HTTP 403 on 2026-12-02; `docs.waveshare.com`, `learn.adafruit.com`, raw GitHub files and
   `developer.spotify.com` could be read. Botland's old product pages redirect to "withdrawn products".
+  On 2026-12-09 `www.waveshare.com` answered `curl` when it sent a browser `User-Agent`, and
+  `download.kamami.pl`, `ti.com`, `onsemi.com` and `aosmd.com` served their PDFs directly.
 
 ## 8. Spotify Web API, for what Soloist does not offer (state read 2026-12-02) [V unless tagged]
 

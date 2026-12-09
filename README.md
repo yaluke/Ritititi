@@ -86,6 +86,40 @@ The `make` commands that reach the Pi need its address: `HOST=…` or `local.mk`
 | `~/.local/share/ritititi/bin/soloist ctl status` (on the Pi) | is Soloist logged in and active |
 | `systemctl --user start soloist-update.service` (on the Pi) | check for a new Soloist build now |
 
+## Optional: cover display
+
+A 64×64 LED panel can show the cover of the playing track. It is dark when nothing plays on
+Ritititi. The display is a separate program, `ritititi-display`, in [`display/`](display).
+
+What it was built and tested with:
+
+- Waveshare RGB-Matrix-P3-64x64 (a 64×64 HUB75 panel, 192 mm square) and an Adafruit RGB Matrix
+  Bonnet (product 3211) on the Pi's 40-pin header.
+- Two solder jobs on the bonnet: bridge the address-E jumper to **"8"**, and add a wire between
+  **GPIO4 and GPIO18**. Without the wire single LEDs flicker.
+- One 5 V supply in the bonnet's jack powers the panel and the Pi. The panel's power cable goes to
+  the bonnet's terminal block, red to +.
+
+Install it together with the rest, or later on a Pi that is already set up:
+
+```
+make install WITH_DISPLAY=1
+```
+
+Run it in your own terminal; it asks for the sudo password. It switches off the Pi's on-board
+sound module (not needed for Bluetooth audio; the panel driver cannot run beside it), installs
+`/usr/local/bin/ritititi-display` and the system service `ritititi-display.service`, and asks for
+a reboot the first time.
+
+| | |
+|---|---|
+| `make test-display` | unit tests of the display program on the Mac |
+| `make deploy-display` | rebuild the display program, install it on the Pi, restart its service |
+| `journalctl -u ritititi-display.service` (on the Pi) | its log |
+
+Brightness is 40 % by default; add `--brightness 1-100` to `ExecStart` in
+`deploy/systemd/ritititi-display.service` to change it.
+
 ## Documentation
 
 - [`docs/PLAN.md`](docs/PLAN.md) — architecture, steps, status, verification checklist
@@ -95,6 +129,11 @@ The `make` commands that reach the Pi need its address: `HOST=…` or `local.mk`
 
 ## Licence
 
-This project is under the [MIT licence](LICENSE). That covers the code and documents in this
-repository only. Spotify Soloist is closed source and may not be redistributed; the Pi downloads it
+This project is under the [MIT licence](LICENSE), with two exceptions: the folders
+[`display/`](display) and [`spike/display-test/`](spike/display-test) are under the
+[GNU General Public License, version 3 or later](display/LICENSE). Those two programs link the
+GPL-3.0 crate [`rpi-led-panel`](https://github.com/EmbersArc/rpi_led_panel), so their binaries are
+GPL-3.0 in any case. The daemon does not use that crate and stays MIT.
+
+The licences cover the code and documents in this repository only. Spotify Soloist is closed source and may not be redistributed; the Pi downloads it
 from Spotify.

@@ -1,0 +1,24 @@
+# ritititi-display: shows the cover of the playing track on the 64x64 LED panel.
+# A separate program from the daemon (decision D29): it links the GPL-3.0 crate rpi-led-panel. This
+# folder is under GPL-3.0-or-later (LICENSE here); the daemon in the repository root stays MIT.
+[package]
+name = "ritititi-display"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+anyhow = "1.0.105"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+jpeg-decoder = { version = "0.3", default-features = false }
+log = "0.4"
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "macros", "time", "net", "process", "signal", "sync"] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["connect", "handshake"] }
+
+# The panel driver only builds for Linux; on the Mac the logic and its tests build without it.
+[target.'cfg(target_os = "linux")'.dependencies]
+rpi-led-panel = { version = "0.10.0", default-features = false }
+
+[workspace]

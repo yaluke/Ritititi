@@ -1,5 +1,7 @@
 # Rust
 /target/
+/spike/*/target/
+/display/target/
 
 # Secrets — never commit
 *.env
@@ -10,6 +12,10 @@
 soloist
 soloist.tar.gz
 soloist_release_*
+
+# Third-party documentation copies stay local (D28); only the index is tracked
+/docs/vendor/*
+!/docs/vendor/README.md
 
 # Local
 .DS_Store

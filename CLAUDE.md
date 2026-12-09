@@ -18,6 +18,8 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
   the LED display (section 7) and the Spotify Web API (section 8).
 - `docs/SPIKE.md` — what was observed on the Pi, its current state, and the provisioning steps that worked.
   Where it disagrees with `REFERENCE.md` or the plan text, `SPIKE.md` and the later decisions win.
+- `docs/vendor/README.md` — index of the downloaded vendor documents for the display (guides,
+  schematics, datasheets). The files themselves are git-ignored and exist only where they were fetched.
 
 ## Hard rules
 
@@ -37,18 +39,23 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
 
 - The Pi is reached with `ssh -o ConnectTimeout=8 ritititi@192.168.1.122` (user `ritititi`, key auth).
   **Do not use `ritititi.local`**: the name stops resolving while Soloist runs and the command hangs.
-  `sudo` on the Pi needs the user's password, so root commands are given to the user to run.
+  `sudo` on the Pi needs the user's password. On the development Mac, root commands can be run with
+  `ssh-sudo ritititi@192.168.1.122 "command"` from the `macos-remote-sudo` plugin (in `~/.local/bin`;
+  the password is in the Mac's Keychain since 2026-12-09 and each call shows a Touch ID prompt).
+  Where that tool is missing, give the root command to the user to run.
   Read-only inspection is fine; ask before changing anything on it.
 - The speaker is a TP-Link HA100 Bluetooth receiver with speakers behind it. Its Bluetooth address is
   not in the repo (`<speaker-address>` in the docs): read it from `~/.config/ritititi/config.toml` on
   the Pi, or with `bluetoothctl devices Paired` there. The Pi only sees the receiver. If the link comes
   up but no audio sink ever appears, repeatedly, the receiver is stuck: ask the user to power-cycle it
   (`docs/SPIKE.md`, "After the power cycle").
-- A display was **ordered on 2026-12-02 and is not delivered or connected yet**: a Waveshare
-  RGB-Matrix-P3-64x64 HUB75 LED panel (SKU 22100) on an Adafruit RGB Matrix Bonnet (3211), decision D25.
-  Write no display code until the user says it has arrived; then follow step 6 in `docs/PLAN.md`.
-  Facts are in `docs/REFERENCE.md` section 7. The Pi's 40-pin header is soldered. No fixed 5 V supply
-  was bought: the user runs the panel from a lab power supply until its real draw is known.
+- The display works since 2026-12-09: a Waveshare RGB-Matrix-P3-64x64 HUB75 LED panel (SKU 22100) on
+  an Adafruit RGB Matrix Bonnet (3211), with the bonnet's E jumper on "8" and a wire between GPIO4
+  and GPIO18 (decisions D25, D29). `ritititi-display.service` shows the cover of the playing track.
+  State and next steps: `docs/PLAN.md`, "Display, where things stand"; facts: `docs/REFERENCE.md`
+  section 7; bring-up log: `docs/SPIKE.md`. Panel and Pi run from one 5 V supply in the bonnet's
+  jack, for now the user's lab supply (full white draws about 4 A). Tests that light the panel need
+  the user's eyes: say what they should see, as with sound.
 - The Pi's journal is volatile: logs are lost at reboot or power cycle. Read them before the user
   restarts the Pi.
 - These need the user's hands: flashing the SD card, generating the API key in the Spotify developer
@@ -67,10 +74,19 @@ bare cargo commands with `PATH=/opt/homebrew/opt/rustup/bin:$PATH`.
 - The targets that reach the Pi (`deploy`, `install`, `logs`) take its address from `HOST`. The
   `Makefile` holds no address: it reads the git-ignored `local.mk`, which on this Mac contains
   `HOST := ritititi@192.168.1.122`. In a fresh clone create that file, or pass `HOST=user@address`.
+- `make install WITH_DISPLAY=1` — the same including the cover display (written 2026-12-09, not yet
+  run on a Pi).
 - `make install` — provision or re-check the Pi with `deploy/install.sh`. The user runs it in their own
   terminal (it may ask for the sudo password and the API key); do not run it for them.
+- `make test-display`, `make build-display`, `make deploy-display` — the same for the display program
+  in `display/`. `deploy-display` installs a root-owned system service and asks for the sudo password
+  in the terminal, so the user runs it (or use `ssh-sudo`). Its logs:
+  `journalctl -u ritititi-display.service` on the Pi.
 - `make logs` — follow the Soloist and daemon logs from the Pi (`journalctl --user` finds no journal
   there; the units are selected with `_SYSTEMD_USER_UNIT=`).
+- The display program is its own package in `display/` (GPL-3.0 binary, decision D29): run
+  `cargo test` and `cargo build --release --target aarch64-unknown-linux-musl` inside that folder,
+  with the same `PATH` prefix. `display/src/state.rs` is the pure logic with its tests.
 - Code map: `src/controller.rs` is the pure reconciler with its tests; `soloist.rs` (WebSocket),
   `bluez.rs` (D-Bus), `pipewire.rs` (`pw-dump`) and `main.rs` do the I/O; `config.rs` reads
   `~/.config/ritititi/config.toml`.

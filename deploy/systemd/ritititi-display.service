@@ -1,0 +1,14 @@
+# System unit (not a user unit like the others): the LED panel driver needs root to map /dev/mem.
+# After its start-up it runs as user "daemon". Installed to /etc/systemd/system.
+[Unit]
+Description=Ritititi cover display on the LED panel
+Documentation=https://github.com/yaluke/Ritititi
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/ritititi-display
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

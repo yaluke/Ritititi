@@ -296,13 +296,32 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
 
 ## Open questions for the display (step 6)
 
-9. **Address E jumper** on the bonnet: pad "8" or "16" for the Waveshare panel? Try "8" first.
-10. Does the panel need an `FM6126`/`FM6127` init sequence?
-11. Does `rpi-led-panel` work on the Zero 2 W? At what slowdown and refresh rate?
-12. Is the GPIO4–GPIO18 wire needed? The user judges flicker by eye.
+9. **Address E jumper** on the bonnet: pad "8" or "16" for the Waveshare panel? **Answered from the
+   documents on 2026-12-09: "8".** Waveshare's pinout shows E on pin 8 and ground on pin 16, and the
+   bonnet's schematic shows what each pad does (`REFERENCE.md` section 7). **Confirmed on the
+   hardware on 2026-12-09:** all address lines work with the jumper on "8" (`SPIKE.md`).
+10. Does the panel need an `FM6126`/`FM6127` init sequence? [I] Probably not: Waveshare's own example
+    uses the plain HUB75 type for its 64×64 panels (2026-12-09). The driver chips are still unknown.
+    **Answered on 2026-12-09: no.** The panel shows a correct picture without one.
+11. Does `rpi-led-panel` work on the Zero 2 W? At what slowdown and refresh rate? **2026-12-09: the
+    driver starts and runs** (97–99 Hz with the defaults, `SPIKE.md`) **and the picture is
+    correct.** Open: single LEDs blink in a gradient; the refresh rate is at the flicker limit.
+12. Is the GPIO4–GPIO18 wire needed? The user judges flicker by eye. **Answered on 2026-12-09: yes.**
+    With software pulses single LEDs blinked at every setting, also with `isolcpus=3`; with the wire,
+    `AdafruitHatPwm`, slowdown 2 and `snd_bcm2835` blacklisted the user sees no blinking (`SPIKE.md`).
 13. **Do display refresh and Bluetooth audio disturb each other?** Is `isolcpus=3` needed?
+    **Answered on 2026-12-09: no and no.** Two-minute runs with music, with and without the reserved
+    core: no dropouts heard, panel steady, nothing in the logs (`SPIKE.md`). Short runs only; a long
+    soak is still open.
 14. Does one 5 V supply through the bonnet keep the Pi out of undervoltage (`vcgencmd get_throttled`)?
-    What does the panel draw at the chosen brightness?
+    What does the panel draw at the chosen brightness? Known since 2026-12-09 from the schematic: the
+    Pi is fed through a Schottky diode (about 0.3 V lower than the jack), and jack and Pi micro-USB
+    may be connected at the same time. Whether 4.7 V is enough is still for the bench.
+    **Answered on 2026-12-09:** yes, no undervoltage up to full white at 100 % on one 5.0 V supply.
+    Draw (lab supply, user's readings): about 0.2 A dark, 0.4 A with a picture at 30 %, **about 4 A
+    at full white, 100 %**. [I] A fixed 5 V supply should be rated above 4 A if full brightness is
+    ever used; at the display's default of 40 % with cover art the draw stays around 1 A or less
+    (estimated, not measured). The supply has not been chosen.
 15. Is GPL-3.0 acceptable for the daemon, or should the display be a separate binary? The repo is MIT
     since 2026-12-05 (D27). [I] Linking the GPL-3.0 crate `rpi-led-panel` into the daemon would put
     the distributed binary under GPL-3.0; a separate display binary keeps the daemon MIT. Ask the user.
@@ -318,6 +337,52 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
     the Spotify Web API with its browser authorisation every six months? The user has not chosen.
 20. Lyrics: does the user want them given the 64×64 limit (about ten characters per row, estimated)?
     If yes, confirm LRCLIB's terms and whether it needs a key before building on it.
+
+## 2026-12-09 — display hardware arrived
+
+### D28. Vendor documentation is kept in `docs/vendor/`, outside git
+
+- **Request (user):** links to the Adafruit bonnet guide and the Waveshare panel page, "check the
+  internet for more documentation and download it to the local doc folder".
+- **Choice:** the copies are in `docs/vendor/`, one folder per source. `.gitignore` excludes the
+  folder except `docs/vendor/README.md`, the index with every file's source URL.
+- **Why not tracked:** the repo is public (D26) and MIT (D27). The guides, datasheets, photos and
+  page texts belong to Adafruit, Waveshare and the chip makers; only some of them carry a licence
+  that allows redistribution (Adafruit's PCB files are CC BY-SA, hzeller's files GPL-2.0).
+  **Claude chose this; the user did not ask for it and may decide to track the files.**
+- **Consequence for "self-contained" (D14):** a fresh clone has the index but not the files. What
+  matters from them is written into `REFERENCE.md` section 7, and any file can be fetched again.
+- Nothing was changed on the Pi and no code was written.
+
+### D29. The display is a separate program, `ritititi-display`, and shows the cover and nothing more
+
+- **Decided by the user on 2026-12-09:** "let's go into separate display program; first, let's show
+  cover art and nothing more". This answers questions 15 and 16.
+- **Shape (Claude's design):** its own Cargo package in `display/`, not part of the daemon and not
+  a workspace member. The daemon in the repository root keeps its MIT licence and its dependency
+  list.
+- **Licence (user, 2026-12-09: "go with option 1"):** the folders `display/` and
+  `spike/display-test/` are under GPL-3.0-or-later, each with the GPL text as `LICENSE`; everything
+  else stays MIT (D27). Reason: both link the GPL-3.0 crate `rpi-led-panel`, so their binaries are
+  GPL-3.0 anyway, and marking the source the same way leaves no doubt. The alternative, MIT source
+  with a note about the binary, was offered and not taken. The obligations only start when a
+  binary is distributed; the repo holds source only. The two programs do not talk to each other; each follows Soloist's WebSocket.
+- **Behaviour:** the cover of the current track is shown while Ritititi is the active Spotify device
+  and the status is `playing`, `paused` or `buffering`. Otherwise, and while Soloist cannot be
+  reached, the panel is dark and the driver is suspended (no CPU use).
+- **Cover source:** the `small` entry of `item.decorations.visual_identity.cover[]`. On 2026-12-09
+  it was a 64×64 baseline JPEG of about 3 kB from `i.scdn.co`, the panel's exact size, so nothing
+  is scaled in practice; other sizes are averaged down as a fallback.
+- **Download with the `curl` program,** not a Rust HTTPS client: a pure-Rust TLS stack that
+  cross-compiles to musl was not looked for, `curl` is on the Pi, and the daemon already calls
+  `pw-dump` the same way. JPEG decoding: crate `jpeg-decoder` without its default features.
+- **Driver settings** from the bring-up: `AdafruitHatPwm`, slowdown 2; brightness 40 % by default
+  (`--brightness`). It starts as root and the driver drops to user `daemon`.
+- **Service and provisioning (same day):** a system unit, `ritititi-display.service`, not a user
+  unit like the others, because the driver needs root. The display stays optional: `install.sh`
+  installs it only when the binary is supplied (`make install WITH_DISPLAY=1`).
+- **Policy note:** Spotify's Developer Policy asks for attribution and a link back with cover art
+  (`REFERENCE.md` section 8). Not assessed for a private single-user device showing a bare cover.
 
 ## Feature wishes for the set with the display (user, 2026-12-02; nothing decided)
 

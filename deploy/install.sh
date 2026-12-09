@@ -12,6 +12,9 @@
 #   2. pair the speaker with bluetoothctl (the script prints how), then install.sh again
 #      -> writes config.toml for the paired speaker and starts the daemon
 #
+# Optional LED panel: if a `ritititi-display` binary lies next to this script (`make install
+# WITH_DISPLAY=1`), the cover display is installed as well. Without it that part is skipped.
+#
 # Environment: DEVICE_NAME (default "Ritititi"; used when soloist.env is created),
 #              SPEAKER=AA:BB:CC:DD:EE:FF (choose among several paired speakers).
 set -eu
@@ -156,6 +159,46 @@ if [ -s "$CONFIG_DIR/config.toml" ]; then
     if [ "$daemon_changed" = yes ]; then systemctl --user try-restart ritititi.service; fi
 fi
 systemctl --user --no-pager --plain --no-legend list-units soloist.service ritititi.service soloist-update.timer
+
+# ---------------------------------------------------------------- LED panel (optional)
+# The cover display: a 64x64 HUB75 panel on an Adafruit RGB Matrix Bonnet with the GPIO4-GPIO18
+# wire. A root-owned system service, because the panel driver maps /dev/mem.
+if [ -f "$HERE/ritititi-display" ]; then
+    step "Cover display on the LED panel"
+    # root_install MODE SOURCE DEST: like install_file, for root-owned destinations.
+    root_install() {
+        if sudo cmp -s "$2" "$3"; then return 1; fi
+        sudo install -D -m "$1" "$2" "$3"
+        echo "installed $3"
+    }
+    # The driver's hardware pulses use the same peripheral as the Pi's on-board sound and it
+    # refuses to start while that module is loaded. Bluetooth audio does not need the module.
+    # The blacklist is what keeps it out; dtparam=audio=off alone does not.
+    blacklist=$(mktemp)
+    echo "blacklist snd_bcm2835" >"$blacklist"
+    root_install 644 "$blacklist" /etc/modprobe.d/blacklist-rgb-matrix.conf || true
+    rm -f "$blacklist"
+    if grep -q '^dtparam=audio=on$' /boot/firmware/config.txt; then
+        sudo sed -i 's/^dtparam=audio=on$/dtparam=audio=off/' /boot/firmware/config.txt
+        echo "set dtparam=audio=off in /boot/firmware/config.txt"
+    fi
+    display_changed=no
+    if root_install 755 "$HERE/ritititi-display" /usr/local/bin/ritititi-display; then display_changed=yes; fi
+    if root_install 644 "$HERE/systemd/ritititi-display.service" /etc/systemd/system/ritititi-display.service; then
+        sudo systemctl daemon-reload
+        display_changed=yes
+    fi
+    if lsmod | grep -q '^snd_bcm2835 '; then
+        # Starting now would only fail; it starts at the next boot.
+        sudo systemctl enable ritititi-display.service
+        echo "the on-board sound module is still loaded: the display starts after the reboot"
+        reboot_needed=yes
+    else
+        sudo systemctl enable --now ritititi-display.service
+        if [ "$display_changed" = yes ]; then sudo systemctl try-restart ritititi-display.service; fi
+    fi
+    systemctl --no-pager --plain --no-legend list-units ritititi-display.service
+fi
 
 # ---------------------------------------------------------------- what is left
 step "Next"

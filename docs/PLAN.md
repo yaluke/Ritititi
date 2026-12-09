@@ -21,9 +21,12 @@ Tick a step when it is complete and note the date. The first unticked step is th
       Not verified: item 11 (fresh SD image + `install.sh`; needs a re-flash), so the root steps and the
       API-key prompt of `install.sh` have never run; and a swap to a genuinely newer build with rollback
       (only exercised on the Mac against fake builds).
-- [ ] Step 6 — Display spike. **Waiting for delivery.** The 64×64 LED panel and its bonnet were ordered
-      on 2026-12-02 (decision D25; facts in `docs/REFERENCE.md` section 7). Nothing is implemented, by
-      the user's instruction. Do not start until the user says the hardware has arrived.
+- [x] Step 6 — Display spike and cover display (2026-12-09). The panel works on the Zero 2 W with
+      the crate `rpi-led-panel`; `ritititi-display` shows the cover of the playing track and runs as
+      a system service (decisions D25, D28, D29; bring-up log in `docs/SPIKE.md` "Display bring-up";
+      facts in `docs/REFERENCE.md` section 7). Open questions 9–16 are answered.
+      Not verified: `make install WITH_DISPLAY=1` and `make deploy-display` have never run; a long
+      soak with music.
 
 **Where things stand (end of 2026-12-01):** all five steps are done and committed (last commit
 `81bc778` plus the notes written afterwards). The device works: pick "Ritititi" in Spotify and it plays
@@ -47,28 +50,31 @@ to the HA100. Nothing is blocking. Open items, most useful first:
 5. **What to do when the speaker never comes up** (open question 7 in `DECISIONS.md`).
 6. Not done: the 30–60 minute soak under Wi-Fi load; verification item 11 (fresh SD image).
 
-**Display, where things stand (written 2026-12-05):** the open items above are unchanged and can be
-worked on while the hardware is in the post.
+**Display, where things stand (written 2026-12-09, end of the day):** the open items above are
+unchanged. The whole display bring-up happened on 2026-12-09; the log with times is in
+`docs/SPIKE.md`, "Display bring-up".
 
-- The user asked for a display on 2026-12-02. A Waveshare RGB-Matrix-P3-64x64 panel (SKU 22100) and an
-  Adafruit RGB Matrix Bonnet (3211) were researched and **ordered that day** (D25). The user has not yet
-  reported delivery. **First thing to ask in the next session: has the hardware arrived?** If yes,
-  start step 6 below; if no, write no display code.
-- No power supply was ordered: the user runs the panel from a lab supply. The Pi's 40-pin header is
-  already soldered.
-- No code, no `Cargo.toml` change and no change on the Pi was made for the display.
-- The user also asked which features are possible (buttons, playlists, video, lyrics). The answers and
-  Claude's suggestions are in `DECISIONS.md` under "Feature wishes"; nothing is decided.
-- Waiting for the user's answer: what the display shows first (question 16), the licence question for
-  `rpi-led-panel` (15), and local history or Web API for the playlist list (19).
-
-Pi state: audio stack, paired speaker (TP-Link HA100, `<speaker-address>`), `soloist.service` and
-`ritititi.service` are set up and enabled. Picking "Ritititi" in Spotify is all that is needed to play.
-The update timer is enabled (weekly and after boot).
-
-Plan text below predates the spike and the daemon. Where it disagrees with `DECISIONS.md` D15–D22, the
-decisions win: gating is required, routing is the plain default sink, the Pi is addressed by IP, there is
-one connect window (no shorter one for rule 3), and logging is plain stderr (no `tracing`).
+- **Hardware:** Waveshare RGB-Matrix-P3-64x64 on an Adafruit RGB Matrix Bonnet (D25), jumper E on
+  "8", a wire between GPIO4 and GPIO18. One 5.0 V supply (still the user's lab supply) in the
+  bonnet's jack feeds panel and Pi; no undervoltage up to full white, which draws about 4 A.
+- **Driver setup that works:** crate `rpi-led-panel`, mapping `AdafruitHatPwm`, slowdown 2, about
+  103 Hz, `snd_bcm2835` blacklisted. No flicker, no audio dropouts, no reserved core needed.
+- **Software:** `display/` builds `ritititi-display` (D29), which shows the cover of the playing
+  track and is dark otherwise. On the Pi it runs as the system service `ritititi-display.service`
+  and comes up by itself after a reboot; the user confirmed the covers.
+- **On the Pi beyond the service:** `/etc/modprobe.d/blacklist-rgb-matrix.conf`,
+  `dtparam=audio=off` in `config.txt`, and backups `cmdline.txt.bak` and `config.txt.bak` in
+  `/boot/firmware`. The test binaries were removed from the home directory.
+- **In the repo for reference:** `spike/display-test/`, the bring-up test patterns (kept at the
+  user's wish), and `docs/vendor/README.md`, the index of the vendor documents (D28).
+- **Written but never run:** the "LED panel" part of `deploy/install.sh`, `make install
+  WITH_DISPLAY=1` and `make deploy-display`. On the current Pi the install should change nothing.
+- **Next:** (1) the user runs `make install WITH_DISPLAY=1` once to verify that; (2) choose a fixed
+  5 V supply, above 4 A if full brightness is ever wanted; (3) a long soak with music (the user:
+  "not now"); (4) more display features only when the user asks: the list with feasibility is in
+  `DECISIONS.md` under "Feature wishes", and questions 17–20 there are still open.
+- Unexplained: at the very first power-up the lab supply showed 0 A and the Pi did not start from
+  the jack; it has worked ever since.
 
 ## Context
 
@@ -313,11 +319,16 @@ how the display is built into the project (a new decision).
 Needs the user's hands:
 
 - The Pi Zero 2 W's 40-pin header is already soldered. Soldering is no obstacle for the user.
-- On the bonnet, bridge the address E jumper: middle pad to "8" (to "16" if the picture is wrong).
-- Connect the ribbon to the panel's input header and the panel's power cable to the bonnet's terminal
-  block (check polarity).
-- Power: no fixed supply was bought. The user feeds 5 V from a **lab power supply** with a current
-  limit, which also gives the panel's real draw (question 14). A fixed supply is chosen afterwards.
+- On the bonnet, bridge the address E jumper: middle pad to **"8"**. The panel's header has E on
+  pin 8 and ground on pin 16 (`docs/REFERENCE.md` section 7), so "16" is wrong for this panel.
+- Connect the ribbon to the panel's input header (marked as data input; the arrows on the back point
+  from input to output) and the fork lugs of the panel's power cable to the bonnet's terminal block,
+  red to +. The DC-jack terminal adapter from the panel's box is not needed.
+- Power: no fixed supply was bought. The user feeds the bonnet's 2.1 mm jack from a **lab power
+  supply** with a current limit, which also gives the panel's real draw (question 14). A fixed supply
+  is chosen afterwards. The bonnet cuts the panel off above 5.8 V and [I] below about 4.15 V, so a
+  current limit set too low shows as a dark panel. Start at 5.0 V with a limit of about 2 A and a
+  dim pattern.
 - Keep the Pi's own USB supply for the first power-up; test the single supply afterwards.
 
 Order of work:
