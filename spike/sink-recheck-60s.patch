@@ -1,0 +1,166 @@
+diff --git a/src/main.rs b/src/main.rs
+index 04beafc..717a3fd 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -27,8 +27,50 @@ use crate::controller::{Action, Controller, Event};
+ use crate::soloist::Command;
+ 
+ const TICK: Duration = Duration::from_secs(1);
+-/// While the sink is known to exist, look again only every this many ticks.
+-const SINK_RECHECK_TICKS: u32 = 5;
++/// While the sink is known to exist, look again only this rarely. Every `pw-dump` start slows the
++/// LED panel's refresh for a moment (`docs/SPIKE.md`, "Display: brief dimming"; question 21 (b)).
++const SINK_RECHECK_TICKS: u32 = 60;
++/// One early second look after the sink first shows, in case it does not last. Also the wait
++/// before a failed look is repeated.
++const SINK_CONFIRM_TICKS: u32 = 5;
++
++/// When to ask PipeWire for the speaker's sink while the link is up: every tick while the sink
++/// is missing, once more `SINK_CONFIRM_TICKS` after it first shows, then every
++/// `SINK_RECHECK_TICKS`.
++#[derive(Debug, Default)]
++struct SinkPoll {
++    /// The last answer.
++    present: bool,
++    /// Ticks until the next look while the sink is present.
++    wait: u32,
++}
++
++impl SinkPoll {
++    /// Called once per tick while the link is up: is a look due now?
++    fn due(&mut self) -> bool {
++        if !self.present {
++            return true;
++        }
++        self.wait = self.wait.saturating_sub(1);
++        self.wait == 0
++    }
++
++    /// The answer of a look.
++    fn seen(&mut self, present: bool) {
++        self.wait = if present && !self.present { SINK_CONFIRM_TICKS } else { SINK_RECHECK_TICKS };
++        self.present = present;
++    }
++
++    /// A look failed: keep the last answer and try again soon.
++    fn look_failed(&mut self) {
++        self.wait = SINK_CONFIRM_TICKS;
++    }
++
++    /// The link is down, and the sink with it.
++    fn link_down(&mut self) {
++        self.present = false;
++    }
++}
+ 
+ #[tokio::main(flavor = "current_thread")]
+ async fn main() -> Result<()> {
+@@ -134,8 +176,7 @@ async fn watch_speaker(speaker: bluez::Speaker, address: String, events: mpsc::S
+     let mut tick = interval(TICK);
+     tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+     let mut reported = None;
+-    let mut sink = false;
+-    let mut ticks_since_check = 0;
++    let mut poll = SinkPoll::default();
+     let mut last_error = String::new();
+     loop {
+         tick.tick().await;
+@@ -144,17 +185,19 @@ async fn watch_speaker(speaker: bluez::Speaker, address: String, events: mpsc::S
+             error = format!("cannot read the speaker's state from BlueZ: {e:#}");
+             false
+         });
+-        ticks_since_check += 1;
+         if !connected {
+-            sink = false;
+-        } else if !sink || ticks_since_check >= SINK_RECHECK_TICKS {
+-            ticks_since_check = 0;
++            poll.link_down();
++        } else if poll.due() {
+             match pipewire::sink_present(&address).await {
+-                Ok(present) => sink = present,
++                Ok(present) => poll.seen(present),
+                 // Keep the last answer: one slow pw-dump must not pause the music.
+-                Err(e) => error = format!("cannot check the PipeWire sink: {e:#}"),
++                Err(e) => {
++                    poll.look_failed();
++                    error = format!("cannot check the PipeWire sink: {e:#}");
++                }
+             }
+         }
++        let sink = poll.present;
+         if error != last_error {
+             if !error.is_empty() {
+                 eprintln!("speaker: {error}");
+@@ -170,3 +213,72 @@ async fn watch_speaker(speaker: bluez::Speaker, address: String, events: mpsc::S
+         }
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    /// Runs `ticks` ticks with the link up and the sink in the given state; returns the ticks
++    /// (counted from 1) at which PipeWire was asked.
++    fn looks(poll: &mut SinkPoll, ticks: u32, sink: bool) -> Vec<u32> {
++        (1..=ticks)
++            .filter(|_| {
++                let due = poll.due();
++                if due {
++                    poll.seen(sink);
++                }
++                due
++            })
++            .collect()
++    }
++
++    #[test]
++    fn a_missing_sink_is_looked_for_every_tick() {
++        let mut poll = SinkPoll::default();
++        assert_eq!(looks(&mut poll, 4, false), [1, 2, 3, 4]);
++        assert!(!poll.present);
++    }
++
++    #[test]
++    fn a_new_sink_is_confirmed_once_and_then_rechecked_rarely() {
++        let mut poll = SinkPoll::default();
++        let ticks = 1 + SINK_CONFIRM_TICKS + 2 * SINK_RECHECK_TICKS;
++        let confirm = 1 + SINK_CONFIRM_TICKS;
++        assert_eq!(
++            looks(&mut poll, ticks, true),
++            [1, confirm, confirm + SINK_RECHECK_TICKS, confirm + 2 * SINK_RECHECK_TICKS]
++        );
++        assert!(poll.present);
++    }
++
++    #[test]
++    fn a_sink_that_does_not_last_is_looked_for_every_tick_again() {
++        let mut poll = SinkPoll::default();
++        looks(&mut poll, 1, true);
++        // Gone at the confirming look, then missing for two more ticks.
++        assert_eq!(
++            looks(&mut poll, SINK_CONFIRM_TICKS + 2, false),
++            [SINK_CONFIRM_TICKS, SINK_CONFIRM_TICKS + 1, SINK_CONFIRM_TICKS + 2]
++        );
++        // Back again: confirmed early once more.
++        assert_eq!(looks(&mut poll, 1 + SINK_CONFIRM_TICKS, true), [1, 1 + SINK_CONFIRM_TICKS]);
++    }
++
++    #[test]
++    fn a_lost_link_forgets_the_sink() {
++        let mut poll = SinkPoll::default();
++        looks(&mut poll, 1, true);
++        poll.link_down();
++        assert!(!poll.present);
++        assert_eq!(looks(&mut poll, 2, false), [1, 2]);
++    }
++
++    #[test]
++    fn a_failed_look_keeps_the_answer_and_is_repeated_soon() {
++        let mut poll = SinkPoll::default();
++        looks(&mut poll, 1 + SINK_CONFIRM_TICKS, true);
++        poll.look_failed();
++        assert!(poll.present);
++        assert_eq!(looks(&mut poll, SINK_CONFIRM_TICKS, true), [SINK_CONFIRM_TICKS]);
++    }
++}

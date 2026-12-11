@@ -2,10 +2,28 @@
 //!
 //! Hardware setup that works (found in the bring-up, `docs/SPIKE.md`): Adafruit bonnet with the
 //! GPIO4-GPIO18 wire, mapping `AdafruitHatPwm`, slowdown 2, `snd_bcm2835` blacklisted.
+//!
+//! Refresh timing (`docs/SPIKE.md`, "Display: brief dimming"): the LED on-times are timed by
+//! hardware, the time between them by the driver's thread. With the driver's defaults (11 bit
+//! planes from 130 ns, target 120 Hz) a frame needs 9.6 ms, the target is never met, and every
+//! slowdown of the thread stretches the frame and dims the picture. The constants below make a
+//! frame short enough to leave about a third of a fixed 8.3 ms period unused, so slowdowns up to
+//! that size no longer change the brightness.
 
 use anyhow::Result;
 
 use crate::state::SIDE;
+
+/// Bit planes shown. The driver always computes 11 and drops the shortest ones.
+#[cfg(target_os = "linux")]
+const PWM_BITS: usize = 10;
+/// On-time of the shortest of the 11 planes. Half the driver's default; that plane is the one
+/// dropped, so the shortest pulse shown stays about 130 ns and the longest becomes 66 µs.
+#[cfg(target_os = "linux")]
+const PWM_LSB_NANOSECONDS: u32 = 65;
+/// Frames per second. The driver sleeps out the rest of each period, which keeps the period fixed.
+#[cfg(target_os = "linux")]
+const REFRESH_RATE: usize = 120;
 
 #[cfg(target_os = "linux")]
 pub struct Panel {
@@ -23,6 +41,9 @@ impl Panel {
             rows: SIDE,
             cols: SIDE,
             slowdown: Some(2),
+            pwm_bits: PWM_BITS,
+            pwm_lsb_nanoseconds: PWM_LSB_NANOSECONDS,
+            refresh_rate: REFRESH_RATE,
             led_brightness: brightness,
             ..Default::default()
         };

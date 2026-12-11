@@ -554,6 +554,28 @@ were read for the first time. Facts marked "2026-12-09" below come from those fi
 - The refresh thread is pinned to the last core (core 3), asks for `SCHED_FIFO` at maximum priority,
   writes `sched_rt_runtime_us` = 999000, sets that core's governor to `performance`, and busy-waits
   for short delays. It only suggests `isolcpus=3` in a log line.
+- Refresh loop (source of 0.10.0, read 2026-12-10): per row pair and bit plane it clocks the data
+  in, waits for the previous pulse to end, latches, then starts the next OE pulse. With the PWM
+  mapping the pulse length is hardware; while waiting for a pulse longer than
+  `min_sys_sleep_microseconds` (default 100) it sleeps in the kernel, which with 11 bits and 130 ns
+  is once per row pair (only the top bit plane, 133 µs). After each frame it sleeps for what is
+  left of `1 / refresh_rate`. **The default `refresh_rate` of 120 is above what our settings
+  reach (104 Hz), so nothing is left and the frame period follows the load:** a slowed thread
+  means longer frames and a dimmer picture. A `refresh_rate` below the natural rate gives a fixed
+  frame period with slack. hzeller describes the same for its `--led-limit-refresh`: it mitigates
+  "a faint flicker, which can happen due to hardware events (network access) or other situations
+  such as other IO or heavy memory access by other processes", and "You trade a slightly slower
+  refresh rate and display brightness for less visible flicker situations."
+- Bit planes and brightness (source of 0.10.0, read 2026-12-10): the driver always computes 11
+  plane times, `pwm_lsb_nanoseconds << plane`, and `pwm_bits` below 11 drops the **shortest**
+  planes. So fewer bits alone hardly shorten a frame; halving `pwm_lsb_nanoseconds` does (allowed
+  range 4–10,000). The PWM clock is 500 MHz divided by `(lsb / 2) / 2`, so 130 gives a real base
+  of 128 ns and 65 gives 64 ns. `led_brightness` scales the pixel value on the CIE lightness
+  scale before the cubic curve: light is proportional to `((L + 16) / 116)³` for a white pixel
+  at setting `L` (above 8), so 40 gives 11 % and 51 gives 20 % of full scale.
+- hzeller's `optimized-kernel/README.md` has an extra step for "Pi 3 / Zero 2W": it patches
+  `drivers/irqchip/irq-bcm2836.c` so that peripheral interrupts stay on cores 0 and 1, and builds
+  with full dynticks. On our stock kernel they are spread over all four cores (`SPIKE.md`).
 - `RGBMatrixConfig` defaults: `rows` 64, `cols` 64, `refresh_rate` 120, `pwm_bits` 11,
   `pwm_lsb_nanoseconds` 130, `slowdown` auto (1 on BCM2709), `led_brightness` 100, `hardware_mapping`
   `Regular` (ours must be set to `AdafruitHat` or `AdafruitHatPwm`).

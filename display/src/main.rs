@@ -23,7 +23,10 @@ use state::State;
 
 const RECONNECT_DELAY: Duration = Duration::from_secs(2);
 const DEFAULT_WS: &str = "127.0.0.1:9091";
-const DEFAULT_BRIGHTNESS: u8 = 40;
+/// Percent of the driver's lightness scale, which is perceptual, not linear. With the refresh
+/// timing in `panel.rs` the LEDs are on for half of each frame; 51 then gives the light that 40
+/// gave in the bring-up, when they were on for 88 % of it.
+const DEFAULT_BRIGHTNESS: u8 = 51;
 
 /// Lines go to stderr, which systemd puts in the journal.
 struct StderrLog;

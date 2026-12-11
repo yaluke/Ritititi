@@ -312,7 +312,8 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
 13. **Do display refresh and Bluetooth audio disturb each other?** Is `isolcpus=3` needed?
     **Answered on 2026-12-09: no and no.** Two-minute runs with music, with and without the reserved
     core: no dropouts heard, panel steady, nothing in the logs (`SPIKE.md`). Short runs only; a long
-    soak is still open.
+    soak is still open. **Revised on 2026-12-10:** they do disturb the picture after all, see
+    question 21; the short runs were judged by eye and missed it. Audio is not affected.
 14. Does one 5 V supply through the bonnet keep the Pi out of undervoltage (`vcgencmd get_throttled`)?
     What does the panel draw at the chosen brightness? Known since 2026-12-09 from the schematic: the
     Pi is fed through a Schottky diode (about 0.3 V lower than the jack), and jack and Pi micro-USB
@@ -320,7 +321,7 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
     **Answered on 2026-12-09:** yes, no undervoltage up to full white at 100 % on one 5.0 V supply.
     Draw (lab supply, user's readings): about 0.2 A dark, 0.4 A with a picture at 30 %, **about 4 A
     at full white, 100 %**. [I] A fixed 5 V supply should be rated above 4 A if full brightness is
-    ever used; at the display's default of 40 % with cover art the draw stays around 1 A or less
+    ever used; at the display's default of 40 % (51 % since D30, the same light) with cover art the draw stays around 1 A or less
     (estimated, not measured). The supply has not been chosen.
 15. Is GPL-3.0 acceptable for the daemon, or should the display be a separate binary? The repo is MIT
     since 2026-12-05 (D27). [I] Linking the GPL-3.0 crate `rpi-led-panel` into the daemon would put
@@ -337,6 +338,42 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
     the Spotify Web API with its browser authorisation every six months? The user has not chosen.
 20. Lyrics: does the user want them given the 64×64 limit (about ten characters per row, estimated)?
     If yes, confirm LRCLIB's terms and whether it needs a key before building on it.
+21. **How to remove the brief dimming of the picture** (user, 2026-12-10). Cause and numbers:
+    `SPIKE.md`, "Display: brief dimming". Options, in Claude's order of preference. (a) is
+    installed; **the user stopped the work there on 2026-12-11 (D31)**, so the others are ideas,
+    not plans:
+    - (a) **Fixed refresh rate with slack**, in `display/src/panel.rs` only. **Installed on
+      2026-12-10 with the user's go-ahead: decision D30.** The fallback, not tried: 11 bits at a
+      fixed 85 Hz (18 % slack).
+    - (b) **Stop starting `pw-dump` every 5 s** in the daemon: recheck the sink far less often, or
+      use the long-running `pw-dump -m` that D20 rejected, or ask BlueZ over D-Bus for the
+      audio transport instead (no process; whether that tracks the PipeWire sink is unverified).
+      Changes how fast a sink that vanishes under a live link is noticed, so it changes D20 and
+      needs a test with sound. **Since D30 this is the main rest:** 50 of the 53 late frame
+      starts in five minutes came from `pw-dump` (`SPIKE.md`). **Tried on 2026-12-10, 23:10
+      (60 s, with one early look after 5 s; user: "go ahead") and taken back at 23:14 at the
+      user's request**, because the music stopped: the Pi's Bluetooth controller hung about a
+      minute later. Whether the change had any part in that is not established (`SPIKE.md`). The
+      code is kept as `spike/sink-recheck-60s.patch` (`git apply`), with its five unit tests.
+    - (e) **More slack** (after D30): 100 Hz instead of 120 gives 4.7 ms instead of 3.0 ms of
+      slack and would have hidden about 44 of those 53 events (36 under 1 ms and most of the 10
+      of 1–2 ms); full brightness then gives 47 % of the original light (calculated). Or 9 bit
+      planes (plane time 32 ns): work about 3.2 ms per frame (calculated), full brightness 28 %.
+    - (f) **A companion microcontroller drives the panel** (user's idea, 2026-12-10: "for example
+      RPi Pico"; it is the fallback already named in D25, and D1 left Zephyr open for it). The Pi
+      would only send the 12 kB picture, over USB serial or UART/SPI. Removes the cause for good:
+      no Linux in the refresh timing; also frees core 3 (the refresh thread uses 64 % of it) and
+      the Pi side needs no root, no GPL driver, no sound blacklist and no GPIO4–GPIO18 wire.
+      Costs: a Pico, wiring to the HUB75 ribbon, and firmware to write and maintain. Waveshare
+      documents this panel wired straight to a Pico (`docs/vendor/waveshare-22100/wiki.md`,
+      "Working With Pico") and has a Pico-SDK example with a 64×64 profile. [I], recalled and not
+      verified: the RP2040's PIO can time the panel in hardware; 3.3 V signals without level
+      shifters are enough for this panel. Not decided.
+    - (c) `isolcpus=3` (with `nohz_full`, `rcu_nocbs`, `irqaffinity`). Expected to help little,
+      because the dips come also when nothing else runs on core 3; cheap to measure now that the
+      sampler exists.
+    - (d) hzeller's patched kernel that keeps peripheral interrupts off cores 2 and 3. A custom
+      kernel to maintain; last resort.
 
 ## 2026-12-09 — display hardware arrived
 
@@ -377,12 +414,49 @@ Still open: question 5 (radio coexistence over a long session) and reboot persis
   cross-compiles to musl was not looked for, `curl` is on the Pi, and the daemon already calls
   `pw-dump` the same way. JPEG decoding: crate `jpeg-decoder` without its default features.
 - **Driver settings** from the bring-up: `AdafruitHatPwm`, slowdown 2; brightness 40 % by default
+  (51 % and a fixed refresh rate since D30)
   (`--brightness`). It starts as root and the driver drops to user `daemon`.
 - **Service and provisioning (same day):** a system unit, `ritititi-display.service`, not a user
   unit like the others, because the driver needs root. The display stays optional: `install.sh`
   installs it only when the binary is supplied (`make install WITH_DISPLAY=1`).
 - **Policy note:** Spotify's Developer Policy asks for attribution and a link back with cover art
   (`REFERENCE.md` section 8). Not assessed for a private single-user device showing a bare cover.
+
+## 2026-12-10 — brief dimming of the picture
+
+### D30. The display refreshes at a fixed 120 Hz with a third of each frame as slack
+
+- **Why:** the whole picture dimmed for a fraction of a second whenever the Pi was busy, every 5 s
+  at least (question 21; `SPIKE.md`, "Display: brief dimming"). With the driver's defaults a frame
+  takes as long as its work takes, so every slowdown shows.
+- **Choice (Claude's proposal; user, 2026-12-10: "yes, go ahead"):** `pwm_bits` 10,
+  `pwm_lsb_nanoseconds` 65, `refresh_rate` 120 in `display/src/panel.rs`. A frame's work is then
+  5.3 ms of an 8.3 ms period; the driver sleeps out the rest. Measured: dips 40 → 1 in three
+  minutes, time lost 0.63 % → 0.02 %.
+- **Default brightness 51 instead of 40**, for the same light: the LEDs are now on for half of a
+  frame instead of 87.5 %, and the driver's brightness scale is perceptual (`REFERENCE.md`).
+- **Price:** full brightness gives 57 % of the former light (calculated); one bit plane less, so
+  about 200 instead of 230 brightness steps at the default setting (calculated); the refresh
+  thread still uses most of core 3.
+- **Result:** the user, the same evening: "now it's much better, however I can still notice
+  some dims, but they are smaller". What is left comes mostly from the daemon's `pw-dump` every
+  5 s, which costs one frame just more than the slack, and from stalls longer than the slack
+  (Wi-Fi bursts, process starts); numbers in `SPIKE.md`. Options (b)–(f) of question 21 are for
+  that; none is planned (D31).
+
+## 2026-12-11 — the dimming work stops
+
+### D31. The small dims that are left are accepted for now; the daemon keeps its 5 s sink check
+
+- **User, 2026-12-11:** "It's enough with optimizing and removing glitches for now."
+- **State kept:** the display as in D30; the daemon as before (D20: `pw-dump` every 5 s while
+  the sink is present). Both are what runs on the Pi.
+- **Not done, and not to be reopened unasked:** options (b)–(f) of question 21. Option (b), the
+  sink recheck every 60 s, was tried on 2026-12-10 and taken back within minutes, because the
+  Pi's Bluetooth controller hung a minute after it started; the cause is not established
+  (`SPIKE.md`, "Sink recheck every 60 s tried"). Its code is kept as
+  `spike/sink-recheck-60s.patch`. A retry needs the user listening.
+- **Known rest:** small dims, mostly every 5 s; larger ones while the Pi is busy.
 
 ## Feature wishes for the set with the display (user, 2026-12-02; nothing decided)
 

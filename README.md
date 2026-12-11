@@ -117,7 +117,7 @@ a reboot the first time.
 | `make deploy-display` | rebuild the display program, install it on the Pi, restart its service |
 | `journalctl -u ritititi-display.service` (on the Pi) | its log |
 
-Brightness is 40 % by default; add `--brightness 1-100` to `ExecStart` in
+Brightness is 51 % by default; add `--brightness 1-100` to `ExecStart` in
 `deploy/systemd/ritititi-display.service` to change it.
 
 ## Documentation

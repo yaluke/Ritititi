@@ -498,6 +498,162 @@ panel's input, panel power cable in the bonnet's terminal block, lab supply on t
   attempt failed with "sudo: no password was provided" because the tool's helper scripts were not
   installed on the Mac yet; after its install step it worked.
 
+## Display: brief dimming (2026-12-10)
+
+The user: "sometimes there is a glitch - whole picture dims for a fraction of a second". Analysed
+read-only between 21:54 and 22:17 with music playing and a cover on the panel (kernel
+`6.18.60+rpt-rpi-v8`, `PREEMPT`, `HZ` 250; the Pi had been up for 7 minutes at the start).
+
+**How it was measured.** The LED on-times are timed by the PWM hardware; the time between them is
+set by the driver's refresh thread. If that thread is slowed, a frame takes longer and the panel is
+dark for the extra time, so the whole picture is dimmer. The thread sleeps once per row pair (32
+times per frame with our settings), so the count of its timeslices in
+`/proc/<pid>/task/<tid>/schedstat` counts the rows drawn. `spike/display-test/refresh-sampler.py`
+samples that count every 2 ms and prints frame times, the dips and what the system did during
+them. It needs no root: `ssh <pi> 'python3 -I - 180' < spike/display-test/refresh-sampler.py`.
+(With the fixed rate of D30 the thread sleeps once per frame instead; the script then takes the
+rate as a second argument, `180 120`, and works from the wake-up times.)
+
+**Ruled out [V]:**
+- The display program: it touches the panel only at a new cover; no "dark" line, no restart
+  (`NRestarts=0`), no reconnect in its journal.
+- Power and heat: `get_throttled` = `0x0`, 44.5 °C, governor `performance`, 1000 MHz.
+- Preemption: the refresh thread is `SCHED_FIFO` 99 on core 3. In four minutes it had 0
+  involuntary context switches (3 since its start) and waited for the CPU for 20 ms in total, at
+  most 0.13 ms in any 50 ms.
+- Memory: 232 MB available, swap unused, 0 major page faults in the refresh thread.
+
+**Found [V]:**
+- Undisturbed frame 9.58 ms (104.4 Hz). In a quiet three minutes (22:12:41–22:15:41, no track
+  change): 90 % of frames under 9.92 ms, 99 % under 10.79, 99.9 % under 14.13, longest 18.96;
+  0.63 % of the time lost.
+- **Every 5 s the picture is 10–18 % darker for about 0.12 s.** 36 of the 40 dips in those three
+  minutes sat on the 5-second grid. The cause is our own daemon: `ritititi.service` starts
+  `pw-dump` every 5 s while the speaker is connected (`SINK_RECHECK_TICKS` in `src/main.rs`); the
+  process starts were caught at 22:10:00.0, :05.0, :10.0, :15.0, :20.0.
+- **Any burst of work on the other cores does the same**, stronger the heavier it is:
+  - track change (21:59:25–21:59:36, new track at 21:59:28.4, new cover at 21:59:28.7): many
+    50 ms windows 6–36 % darker over about 11 s;
+  - a Wi-Fi download burst by Soloist (22:04:56–22:04:57, 2.5–3 MB/s): 6–16 % darker for over a
+    second;
+  - about 250 process starts per second (a shell loop of ours over SSH, 22:04:20–22:04:21):
+    15–35 % darker for 1.7 s. **So SSH commands on the Pi dim the panel too**, which matters when
+    the user judges the picture while Claude inspects the Pi.
+- The slowdown happens while the thread is running: in a dip its CPU time per 50 ms goes up (48.5
+  of 51 ms instead of 46.5) and its progress goes down. There are few discrete stalls (10 of
+  1.5 ms or more in 200 s, the longest 11 ms); mostly every row takes a little longer.
+- It is not a neighbour on core 3: three of four `pw-dump` runs never ran on core 3 and the dip
+  came all the same; no long-lived task was preempted more than 132 times in 21 s.
+- Peripheral interrupts are spread evenly over all four cores on this chip (Bluetooth UART
+  945,132 / 945,241 / 945,187 / 945,172 after 13 minutes), so core 3 handles about 1,400 UART
+  interrupts per second, plus a quarter of the Wi-Fi (`mmc1`), DMA and SD-card ones.
+  `smp_affinity_list` is `0-3` for all of them. `uart-pl011` on core 3 does not rise during a dip;
+  `mmc1` and tasklets do during Wi-Fi bursts.
+
+**Not established [I]:** why work on other cores slows a thread that keeps its own core. Candidates:
+contention for what the four cores share (L2 cache, the bus to memory and peripherals; the thread
+writes GPIO registers a few hundred thousand times per frame), and for Wi-Fi bursts the interrupt
+and tasklet work that lands on core 3. Kernel tracing would tell; it needs root and was not done.
+Consequence for the fixes: reserving core 3 (`isolcpus=3`) alone is unlikely to remove the dips.
+
+**Options:** open question 21 in `DECISIONS.md`. Option (a) was installed the same evening, below.
+
+### Fixed refresh rate installed (2026-12-10, 22:29; decision D30)
+
+With the user's go-ahead a new `ritititi-display` went to `/usr/local/bin` and the service was
+restarted at 22:29:25 (`ssh-sudo`): 10 bit planes, shortest plane time 65 ns, `refresh_rate` 120,
+default brightness 51 (`display/src/panel.rs`, `main.rs`). Journal: "panel ready, brightness
+51 %", connected, "new cover" within 0.3 s.
+
+Measured 22:40:36–22:43:36 with `refresh-sampler.py 180 120`, music playing, one track change
+inside (22:43:04.8, new cover 22:43:05.1) [V]:
+
+| | before (22:12:41, quiet) | after |
+|---|---|---|
+| frame | 9.58 ms, follows the load | fixed 8.335 ms (119.97 Hz) |
+| work per frame | the whole frame | median 5.32 ms = 64 % of the period; 99 % under 6.64 ms; 99.9 % under 7.68 ms |
+| frames that overran | – | 53 of 21,590 (0.25 %), 1 late wake-up |
+| time lost (darker on average) | 0.63 % | 0.02 % (32 ms) |
+| dips (50 ms under 95 %) in 3 minutes | 40 | 1 |
+
+- The 5-second `pw-dump` dips are gone: they still slow the thread, but inside the slack. The
+  track change caused no dip either.
+- The one dip left: 22:43:09.9, 74 % in its darkest 50 ms, about 77 ms long, during a Wi-Fi
+  burst (97 kB, `mmc1` interrupts and tasklets on core 3). So a stall longer than the slack still
+  shows; how often over a longer time is not measured.
+- `get_throttled` = `0x0`, `NRestarts=0` afterwards.
+- **Not yet judged by the user's eyes:** whether the picture is as bright as before, whether dark
+  shades look right with 10 planes, and whether the glitch is gone for them.
+- Light, calculated from the driver's formulas, not measured: the LEDs are on for 50 % of a frame
+  at full scale (32 row pairs × 131 µs in 8.33 ms) instead of 87.5 % (32 × 262 µs in 9.58 ms),
+  so full brightness now gives 57 % of the former light. Setting 51 gives the light of the old 40.
+
+**The user's judgement (about 22:50):** "now it's much better, however I can still notice some
+dims, but they are smaller".
+
+**What is left, measured 22:53:38–22:58:38 (300 s, same script, which now lists every late frame
+start) [V]:** 89 of 35,983 frames overran, 53 events when those within 150 ms are taken together.
+- **50 of the 53 events came with a process start, the large ones exactly on the 5-second grid**
+  (22:58:20.0 with 17.9 ms lost, 22:58:35.0 with 6.8 ms, 22:54:20.0, 22:54:45.0, …): the
+  daemon's `pw-dump` again. 50 of its 60 runs in that time made a frame start late.
+- By time lost: 36 events under 1 ms, 10 of 1–2 ms, 5 of 2–5 ms, one of 6.8 ms, one of 17.9 ms.
+- The rest is small: 5 events with SD-card activity (4 ms in total), 2 with Wi-Fi, 1 unexplained.
+- So each `pw-dump` run costs one frame about 3 ms on top of the general slowdown, just more
+  than the slack of 3.0 ms. Next steps: question 21 in `DECISIONS.md`, (b) first.
+
+### Sink recheck every 60 s tried, Bluetooth controller hung, change taken back (23:10–23:15)
+
+- 23:10:16: a daemon with the sink recheck at 60 s (one early look after 5 s) was deployed with
+  the user's go-ahead; `ritititi.service` restarted, `speaker=ready` 0.1 s later, music went on.
+  That daemon sent no command to Soloist or BlueZ until 23:12:11; its only difference was fewer
+  `pw-dump` runs (23:10:16, 23:10:21, 23:11:21).
+- The user: "can't hear the music now". Journal [V]: pause/play/pause/play from the app at
+  23:11:43–23:11:49; "no longer active device" at 23:12:03; kernel at 23:12:08.8 `Bluetooth: hci0:
+  link tx timeout` and `killing stalled connection <speaker-address>` (the kernel does that when
+  the controller has confirmed no sent packet for 45 s, `HCI_ACL_TX_TIMEOUT`, recalled and not
+  checked [I]; then the stall began at 23:11:24 at the latest); from 23:12:10
+  `hci0: command 0x041f tx timeout` at every connect attempt; bluetoothd `No reply to Suspend
+  request`, later `avdtp_connect_cb() ... Connection refused (111)` and `Connection reset by peer
+  (104)`; the daemon: "connect failed, retrying: no answer from bluetoothd within 20 s", "link up,
+  waiting for the audio sink", then gave up after 30 s, twice.
+- No Bluetooth, PipeWire or WirePlumber warning in the journal between 22:25 and 23:12:08.
+- 23:14:42: the previous daemon (built from the committed source) was put back at the user's
+  request. The change is kept as `spike/sink-recheck-60s.patch` (`git apply`), not applied.
+- 23:17: **the Pi's Bluetooth controller does not answer at all**: `hciconfig hci0 name` gives
+  "Connection timed out (110)", the event counter of `hci0` stands still, BlueZ shows the speaker
+  not connected, PipeWire has only "Dummy Output". `get_throttled` = `0x0`. So the previous daemon
+  cannot bring the music back either; the controller needs a reset.
+- **Cured by rebooting the Pi** (23:19:04, with the user's go-ahead; back at 23:19:57). At
+  23:20:29: all four services active, `hciconfig hci0 name` answers, no `tx timeout` in the
+  kernel log, `snd_bcm2835` not loaded, `get_throttled` = `0x0`. The daemon saw the link at
+  23:20:09.8, the sink 0.2 s later, sent `play` at 23:20:11.8; the display showed a cover at
+  23:20:12.1. Running since then: the previous daemon and the fixed-rate display (D30).
+- **Cause not established.** Candidates: (1) chance, a hang of the controller or of the HA100
+  (which has hung before, see "After the power cycle"); (2) the display's new timing since 22:29:
+  the refresh thread now holds core 3 for 5.3 ms at a stretch instead of 0.3 ms, which delays
+  kernel work queued on that core, Bluetooth UART work included; it had run for 42 minutes without
+  trouble; (3) the daemon change, for which no mechanism is seen, but the hang came about a minute
+  after its start, and its third `pw-dump` run (23:11:21 by the code's schedule; the runs are not
+  logged) falls 3 s before the latest moment the stall can have begun.
+- **The day after (2026-12-11, read at 15:35) [V]:** the Pi had been started at 10:38, so the
+  night's journal is gone. Since then, with the previous daemon and the D30 display: the speaker
+  connected at 10:39 and 13:01 (music resumed about 4 s after the daemon began connecting, both
+  times), one idle release at 11:08, about three hours connected in all, no `tx timeout` in the kernel log, no failed
+  connect. Too little to clear candidate (2) or (3). The binaries on the Pi have the SHA-256 of
+  the local builds: the daemon of the committed source, the display of D30.
+- **2026-12-11, the user: "It's enough with optimizing and removing glitches for now."** The work
+  on the dimming stops here (decision D31).
+
+Three mistakes of Claude on the way, all corrected before these numbers:
+- "10 bits" alone does not shorten the frame: the driver drops the *shortest* planes
+  (`REFERENCE.md`). The shorter frame needs the plane time halved as well; the planes shown are
+  then the old ones without the longest, the shortest pulse stays about 130 ns.
+- The brightness figure given to the user beforehand (70) assumed a linear scale. The driver's
+  scale is perceptual, so the setting for equal light is 51.
+- The first run of the script's fixed-rate mode (22:29:35) was thrown away: it took the display's
+  CPU time for exact while the thread runs, but that figure moves only at scheduler ticks (every
+  4 ms); it is exact only while the thread sleeps. The script now reads it then.
+
 ## Not done yet
 
 - With the daemon: reboot with `ritititi.service` enabled; the cause of the small glitch at resume.

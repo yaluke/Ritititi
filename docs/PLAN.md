@@ -50,7 +50,7 @@ to the HA100. Nothing is blocking. Open items, most useful first:
 5. **What to do when the speaker never comes up** (open question 7 in `DECISIONS.md`).
 6. Not done: the 30–60 minute soak under Wi-Fi load; verification item 11 (fresh SD image).
 
-**Display, where things stand (written 2026-12-09, end of the day):** the open items above are
+**Display, where things stand (written 2026-12-09, updated 2026-12-11):** the open items above are
 unchanged. The whole display bring-up happened on 2026-12-09; the log with times is in
 `docs/SPIKE.md`, "Display bring-up".
 
@@ -69,10 +69,25 @@ unchanged. The whole display bring-up happened on 2026-12-09; the log with times
   user's wish), and `docs/vendor/README.md`, the index of the vendor documents (D28).
 - **Written but never run:** the "LED panel" part of `deploy/install.sh`, `make install
   WITH_DISPLAY=1` and `make deploy-display`. On the current Pi the install should change nothing.
-- **Next:** (1) the user runs `make install WITH_DISPLAY=1` once to verify that; (2) choose a fixed
-  5 V supply, above 4 A if full brightness is ever wanted; (3) a long soak with music (the user:
-  "not now"); (4) more display features only when the user asks: the list with feasibility is in
-  `DECISIONS.md` under "Feature wishes", and questions 17–20 there are still open.
+- **Brief dimming (2026-12-10):** the whole picture dimmed for a fraction of a second, every 5 s
+  by 10–18 % and more at track changes and Wi-Fi bursts, because the frame period followed the
+  system load (`SPIKE.md`, "Display: brief dimming"). **Fixed for the most part the same evening
+  (D30):** fixed 120 Hz with slack, installed on the Pi at 22:29; measured dips went from 40 to 1
+  in three minutes. The user: much better, smaller dims are still noticeable. **On 2026-12-11
+  the user stopped the work there (D31)**; the further options are in question 21 of
+  `DECISIONS.md`. Measure with
+  `ssh <pi> 'python3 -I - 180 120' < spike/display-test/refresh-sampler.py`.
+- **Incident (2026-12-10, 23:12):** the Pi's Bluetooth controller hung and the music stopped,
+  about a minute after a daemon change (sink recheck every 60 s). The change was taken back and
+  a reboot cured it; the cause is not established (`SPIKE.md`, "Sink recheck every 60 s tried").
+  The change is kept as `spike/sink-recheck-60s.patch`, not applied. No hang since (three hours
+  connected on 2026-12-11). If it happens again with the daemon as it is, the display's new
+  timing (D30) is the suspect: read the journal before the reboot.
+- **Next:** (1) the user runs `make install WITH_DISPLAY=1` once to verify the install path;
+  (2) choose a fixed 5 V supply, above 4 A if full brightness is ever wanted; (3) a long soak
+  with music (the user: "not now"); (4) more display features only when the user asks: the list
+  with feasibility is in `DECISIONS.md` under "Feature wishes", and questions 17–20 there are
+  still open.
 - Unexplained: at the very first power-up the lab supply showed 0 A and the Pi did not start from
   the jack; it has worked ever since.
 

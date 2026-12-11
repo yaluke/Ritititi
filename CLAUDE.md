@@ -56,6 +56,16 @@ Phone (Spotify app) ──Wi-Fi──► soloist.service ──audio──► Pi
   section 7; bring-up log: `docs/SPIKE.md`. Panel and Pi run from one 5 V supply in the bonnet's
   jack, for now the user's lab supply (full white draws about 4 A). Tests that light the panel need
   the user's eyes: say what they should see, as with sound.
+- Brief dimming of the whole picture (2026-12-10) came from load on the other cores stretching
+  the frames; since decision D30 the display runs at a fixed 120 Hz with slack, which hides most
+  of it (`docs/SPIKE.md`, "Display: brief dimming"; what is left: open question 21). The user
+  stopped that work on 2026-12-11 (decision D31): do not reopen it unasked. Heavy work on
+  the Pi can still dim the panel for a moment, so keep off it while the user judges the picture.
+  To measure: `ssh <pi> 'python3 -I - 180 120' < spike/display-test/refresh-sampler.py`.
+- If the music stops and the kernel logs `Bluetooth: hci0: command ... tx timeout` (on the Pi
+  `hciconfig hci0 name` times out), the Pi's own Bluetooth controller has hung, not the receiver:
+  read the journal, then reboot the Pi with the user's go-ahead. Seen once, 2026-12-10
+  (`docs/SPIKE.md`, "Sink recheck every 60 s tried"); the cause is not established.
 - The Pi's journal is volatile: logs are lost at reboot or power cycle. Read them before the user
   restarts the Pi.
 - These need the user's hands: flashing the SD card, generating the API key in the Spotify developer
